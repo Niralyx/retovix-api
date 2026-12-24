@@ -9,7 +9,7 @@ export function toSlug(name: string) {
   return { text, free: !RESERVED.includes(text) };
 }
 
-/** The address the public site links to. The workspace is checked on the server, not taken from here. */
+/** The dashboard of a business in the app (project `web`). The workspace is checked on the server, not taken from here. */
 export function dashboardUrl(webOrigin: string, tenant: { slug: string; name: string }, plan: string) {
   return `${webOrigin}/?${new URLSearchParams({ tenant: tenant.slug, name: tenant.name, plan }).toString()}`;
 }

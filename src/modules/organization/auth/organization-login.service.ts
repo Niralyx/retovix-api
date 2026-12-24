@@ -62,7 +62,7 @@ export class OrganizationLoginService {
         { session },
       );
       if (user) {
-        const url = this.site(`/organization/reset-password?token=${token}`);
+        const url = this.app(`/organization/reset-password?token=${token}`);
         await this.mail.queue({ template: 'reset-password', to: email, name: user.name, url }, { session, giveUpAt: usableUntil });
       } else await this.jobs.add({ type: 'nothing', payload: null, giveUpAt: usableUntil }, session);
     });
@@ -113,10 +113,10 @@ export class OrganizationLoginService {
   }
 
   private changedMail(user: User): MailMessage {
-    return { template: 'password-changed', to: user.email, name: user.name, resetUrl: this.site('/organization/forgot-password') };
+    return { template: 'password-changed', to: user.email, name: user.name, resetUrl: this.app('/organization/forgot-password') };
   }
 
-  private site(path: string) {
-    return this.env.siteOrigin + path;
+  private app(path: string) {
+    return this.env.webOrigin + path;
   }
 }
