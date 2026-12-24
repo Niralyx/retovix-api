@@ -1,0 +1,23 @@
+import { ConsoleLogger } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { getConnectionToken } from '@nestjs/mongoose';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Connection } from 'mongoose';
+import { AppModule } from './app.module';
+import { readEnv } from './load-env-file';
+import { ensureIndexes } from './platform/db/ensure-indexes';
+import { setupApp } from './setup-app';
+
+async function start() {
+  const env = readEnv();
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(env), { logger: new ConsoleLogger({ json: env.production }) });
+  setupApp(app, env);
+  // In production `npm run db:sync` does this once per release.
+  if (!env.production) await ensureIndexes(app.get<Connection>(getConnectionToken()));
+  await app.listen(env.port);
+}
+
+start().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

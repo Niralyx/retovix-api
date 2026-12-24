@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "module": "commonjs", "target": "ES2022", "lib": ["ES2023"], "moduleResolution": "node",
+    "strict": true, "strictPropertyInitialization": false, "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true, "noUnusedLocals": true, "noUnusedParameters": true,
+    "experimentalDecorators": true, "emitDecoratorMetadata": true, "esModuleInterop": true,
+    "skipLibCheck": true, "sourceMap": true, "outDir": "dist", "types": ["node", "jest"]
+  },
+  "include": ["src", "test"]
+}
