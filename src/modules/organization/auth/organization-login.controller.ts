@@ -5,7 +5,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { Endpoint } from '../../../common/http/endpoint';
 import { ENV, type Env } from '../../../config/env';
 import { CurrentUser, type CurrentUserInfo } from './current-user.decorator';
-import { AccessTokenView, ChangePasswordDto, DeviceView, EmailDto, LoginDto, LoginEventView, ResetPasswordDto } from './organization-auth.dto';
+import { AccessTokenView, BusinessSessionView, ChangePasswordDto, DeviceView, EmailDto, LoginDto, LoginEventView, RefreshDto, ResetPasswordDto, SelectTenantDto } from './organization-auth.dto';
 import { OrganizationLoginService } from './organization-login.service';
 import { clearSession, deviceOf, readRefreshCookie, sendSession } from './organization-session.cookie';
 import { OrganizationSessionService } from './organization-session.service';
@@ -31,16 +31,26 @@ export class OrganizationLoginController {
 
   @Post('refresh')
   @Endpoint({
-    summary: 'Get a new access token', message: 'Session renewed.', data: AccessTokenView, public: true, cookie: 'reads',
+    summary: 'Get a new access token', message: 'Session renewed.', data: BusinessSessionView, public: true, cookie: 'reads',
     description: 'Uses the refresh cookie and replaces it. Using an old cookie again ends the session.', errors: ['UNAUTHENTICATED'],
   })
-  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const issued = await this.sessions.refresh(readRefreshCookie(req));
+  async refresh(@Body() body: RefreshDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const issued = await this.sessions.refresh(readRefreshCookie(req), body.tenantId);
     if (!issued) {
       clearSession(res, this.env);
       throw new AppError('UNAUTHENTICATED');
     }
-    return sendSession(res, issued, this.env);
+    return { ...sendSession(res, issued, this.env), tenant: issued.tenant };
+  }
+
+  @Post('select-tenant')
+  @Endpoint({
+    summary: 'Open a business', message: 'Business opened.', data: BusinessSessionView,
+    description: 'Answers with a new access token for this business. The shop endpoints take the business only from the token.',
+    errors: ['VALIDATION_FAILED', 'NOT_FOUND', 'ORGANIZATION_NOT_READY', 'ORGANIZATION_SUSPENDED'],
+  })
+  selectTenant(@CurrentUser() user: CurrentUserInfo, @Body() { tenantId }: SelectTenantDto) {
+    return this.sessions.openBusiness(user.id, user.sessionId, tenantId);
   }
 
   @Post('logout')

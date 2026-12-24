@@ -15,6 +15,8 @@ const UNITS = [
   { code: 'l', name: 'Litre', decimals: 3 }, { code: 'ml', name: 'Millilitre', decimals: 0 },
 ];
 
+export const UNIT_CODES = UNITS.map((unit) => unit.code);
+
 const NO_TAX = { code: 'none', name: 'No tax', rateBps: 0 };
 /** GST rates since 22 September 2025. The shop must confirm the rate of each product with its accountant. */
 const GST = [5, 18, 40].map((percent) => ({ code: `gst_${percent}`, name: `GST ${percent}%`, rateBps: percent * 100 }));

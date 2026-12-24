@@ -13,12 +13,18 @@ export class OrganizationAccessService {
   ) {}
 
   /** Someone else's business answers like one that does not exist. */
-  async requireOwner(userId: string, tenantId: string) {
-    const member = await this.memberships.exists({ userId, tenantId, role: 'owner' });
+  async requireMember(userId: string, tenantId: string) {
+    const member = await this.memberships.findOne({ userId, tenantId }).lean();
     const tenant = member && (await this.tenants.findById(tenantId));
     if (!tenant) throw new AppError('NOT_FOUND');
     if (tenant.status === 'suspended' || tenant.status === 'archived') throw new AppError('ORGANIZATION_SUSPENDED');
     if (tenant.status !== 'active') throw new AppError('ORGANIZATION_NOT_READY');
+    return { tenant, role: member.role };
+  }
+
+  async requireOwner(userId: string, tenantId: string) {
+    const { tenant, role } = await this.requireMember(userId, tenantId);
+    if (role !== 'owner') throw new AppError('NOT_FOUND');
     return tenant;
   }
 }

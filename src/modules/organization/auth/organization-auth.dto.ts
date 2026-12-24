@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Equals, IsBoolean, IsEmail, IsIn, IsNotEmpty, IsOptional, IsPhoneNumber, IsString, Matches, MaxLength } from 'class-validator';
 import { LowerCase, Trim } from '../../../common/http/validation';
+import { TenantView } from '../access/organization-access.dto';
 import { BILLING_CYCLES, type BillingCycle, type Plan, PLAN_CODES } from '../billing/plans';
 import { INDUSTRIES } from '../business/business-types';
 import { UserView } from '../account/organization-account.dto';
@@ -68,6 +69,17 @@ export class LoginDto extends EmailDto {
   remember?: boolean;
 }
 
+export class RefreshDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'The business open in this browser tab. Ignored when it cannot be opened any more.' })
+  @IsOptional() @IsString() @MaxLength(100)
+  tenantId?: string;
+}
+
+export class SelectTenantDto {
+  @ApiProperty({ format: 'uuid', description: 'From GET /organizations' }) @IsString() @MaxLength(100) @IsNotEmpty({ message: 'Choose a business' })
+  tenantId: string;
+}
+
 export class ResetPasswordDto {
   @ApiProperty({ description: 'From the link in the email' }) @IsString() @MaxLength(100)
   token: string;
@@ -96,6 +108,10 @@ export class VerificationView {
 
 export class AccessTokenView {
   @ApiProperty({ description: 'Send as `Authorization: Bearer ...`. Works for 15 minutes; keep it in memory only.' }) accessToken: string;
+}
+
+export class BusinessSessionView extends AccessTokenView {
+  @ApiProperty({ type: TenantView, nullable: true, description: 'The business this token opens' }) tenant: TenantView | null;
 }
 
 export class SignedInView extends AccessTokenView {

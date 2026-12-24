@@ -4,6 +4,8 @@ import type { AppRequest } from '../../../common/http/request-context';
 export interface CurrentUserInfo {
   id: string;
   sessionId: string;
+  /** The open business. Use @CurrentBusiness() for its data. */
+  tenantId: string | null;
 }
 
 export const CurrentUser = createParamDecorator((_: unknown, context: ExecutionContext): CurrentUserInfo => {

@@ -16,15 +16,37 @@ export class TenantMeta extends BaseRecord {
 @Schema({ _id: false })
 export class Address {
   @Prop({ type: String, default: '' }) street: string;
+  @Prop({ type: String, default: '' }) line2: string;
   @Prop({ type: String, default: '' }) city: string;
   @Prop({ type: String, default: '' }) state: string;
   @Prop({ type: String, default: '' }) postalCode: string;
   @Prop({ type: String, default: '' }) country: string;
 }
 
+@Schema({ _id: false })
+export class DefaultTax {
+  @Prop({ type: Boolean, required: true }) enabled: boolean;
+  @Prop({ type: String, default: '' }) name: string;
+  /** Hundredths of a percent: 1800 is 18%. */
+  @Prop({ type: Number, required: true }) rateBps: number;
+  @Prop({ type: Boolean, required: true }) inclusive: boolean;
+}
+
+/** Progress of the first setup, and what was entered for modules that are not built. */
+@Schema({ _id: false })
+export class Onboarding {
+  @Prop({ type: [Number], default: [] }) completedSteps: number[];
+  @Prop({ type: Object }) catalog?: object;
+  @Prop({ type: Object }) openingStock?: object;
+  @Prop({ type: Object }) emailSender?: object;
+  @Prop({ type: Object }) staffInvites?: object;
+}
+
 @Schema(collection('settings'))
 export class Settings extends BaseRecord {
   @Prop({ type: String, required: true }) businessName: string;
+  @Prop({ type: String, default: '' }) legalName: string;
+  @Prop({ type: String, default: '' }) email: string;
   @Prop({ type: String, required: true }) phone: string;
   @Prop({ type: Address, required: true }) address: Address;
   @Prop({ type: String, default: '' }) taxNumber: string;
@@ -35,6 +57,9 @@ export class Settings extends BaseRecord {
   @Prop({ type: Number, required: true }) fiscalYearStartMonth: number;
   /** YYYY-MM-DD */
   @Prop({ type: String, required: true }) inventoryStartDate: string;
+  /** Missing until step 2 of the first setup. */
+  @Prop({ type: DefaultTax }) tax?: DefaultTax;
+  @Prop({ type: Onboarding, default: () => ({}) }) onboarding: Onboarding;
 }
 
 @Schema(collection('branches'))
@@ -46,6 +71,10 @@ export class Branch extends BaseRecord {
   @Prop({ type: String, default: '' }) phone: string;
   @Prop({ type: Address, required: true }) address: Address;
   @Prop({ type: String, default: '' }) taxNumber: string;
+  /** HH:mm in the timezone of the business. */
+  @Prop({ type: String, default: '09:00' }) openTime: string;
+  @Prop({ type: String, default: '21:00' }) closeTime: string;
+  @Prop({ type: [String], default: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] }) workingDays: string[];
   @Prop({ type: Boolean, default: true }) active: boolean;
 }
 

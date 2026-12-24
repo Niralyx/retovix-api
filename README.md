@@ -26,7 +26,7 @@
 
 ## 🏗️ Architecture Highlights
 
-- **Database-Per-Tenant Isolation**: One shared **Platform DB** (`retovix_platform`) for accounts, sessions, tenants, plans, jobs, and daily owner summaries, plus an isolated **Tenant DB** (`t_<tenantId>`) per company switched via Mongoose `useDb()` + `AsyncLocalStorage`.
+- **Database-Per-Tenant Isolation**: One shared **Platform DB** (`retovix_platform`) for accounts, sessions, tenants, plans, jobs, and daily owner summaries, plus an isolated **Tenant DB** (`t_<tenantId>`) per company switched via Mongoose `useDb()` after `BusinessGuard` has checked the member.
 - **Two Entry Points, One Codebase**:
   - `src/main.ts` — HTTP API (`/v1/*` prefix, `/health/live`, `/health/ready`, Swagger at `/docs` in dev).
   - `src/worker.ts` — Background job runner polling the encrypted MongoDB `jobs` collection with atomic lease locking and exponential backoff.
@@ -46,9 +46,10 @@
 | Sign-up, email code, sign-in, sessions, password reset | Built and tested |
 | Business setup: tenant, subscription, private database, starting data, progress, my businesses | Built and tested |
 | Business settings (`/organizations/:id/business-profile`) | Built and tested |
+| Opening a business (`/organization/auth/select-tenant`) and the 8-step shop setup (`/tenant/onboarding`) | Built and tested; products, stock, own SMTP and invitations are kept as drafts |
 | Plans, 15-day trial, plan change (`/organizations/:id/subscription`) | Built and tested; no online payment yet |
 | Swagger for every endpoint, one response shape | Built and tested |
-| Not built yet | Opening a tenant (`/auth/select-tenant`), onboarding, roles and permissions, invitations, tenant SMTP, admin console, catalogue, stock, POS |
+| Not built yet | Roles and permissions, invitations, tenant SMTP, admin console, catalogue, stock, POS |
 
 ---
 

@@ -8,6 +8,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './modules/health/health.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { MailModule } from './modules/mail/mail.module';
+import { BusinessGuard } from './modules/organization/access/business.guard';
 import { OrganizationAuthGuard } from './modules/organization/auth/organization-auth.guard';
 import { OrganizationModule } from './modules/organization/organization.module';
 
@@ -23,9 +24,10 @@ export class AppModule {
         OrganizationModule, HealthModule,
       ],
       providers: [
-        // In this order: first the limit, then sign-in.
+        // In this order: first the limit, then sign-in, then the open business.
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_GUARD, useClass: OrganizationAuthGuard },
+        { provide: APP_GUARD, useClass: BusinessGuard },
         { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
         { provide: APP_FILTER, useClass: ErrorFilter },
       ],

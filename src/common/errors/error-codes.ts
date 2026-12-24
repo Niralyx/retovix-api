@@ -30,6 +30,7 @@ export const ERRORS = {
   WRONG_PASSWORD: { status: 400, message: 'Your current password is not correct.' },
   // Businesses
   IDEMPOTENCY_KEY_REQUIRED: { status: 400, message: 'Send an Idempotency-Key header of 8 to 100 characters.' },
+  NO_BUSINESS_OPEN: { status: 409, message: 'Open a business first.' },
   ORGANIZATION_LIMIT: { status: 409, message: 'You have reached the number of businesses one account can create.' },
   ORGANIZATION_NOT_READY: { status: 409, message: 'This business is still being set up. Try again in a moment.' },
   ORGANIZATION_SUSPENDED: { status: 403, message: 'This business is suspended. Contact support.' },

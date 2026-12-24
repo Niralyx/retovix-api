@@ -7,6 +7,7 @@ import { ErrorResponse, SuccessResponse } from './api-response';
 export const PUBLIC = 'endpoint:public';
 export const CHECK_ORIGIN = 'endpoint:check-origin';
 export const MESSAGE = 'endpoint:message';
+export const BUSINESS_ROLES = 'endpoint:business-roles';
 
 export interface EndpointOptions {
   summary: string;
@@ -20,6 +21,8 @@ export interface EndpointOptions {
   errors?: ErrorCode[];
   /** Works without sign-in. Everything else needs an access token. */
   public?: boolean;
+  /** Works on the open business, for members with one of these roles. See BusinessGuard. */
+  business?: string[];
   /** Sets or reads the refresh cookie: only our own pages may call it. */
   cookie?: 'sets' | 'reads';
   /** Lower limit per minute, for endpoints that check a secret or send an email. */
@@ -28,11 +31,12 @@ export interface EndpointOptions {
 
 /** Access, limits, response and Swagger of an endpoint in one place, so they cannot disagree. */
 export function Endpoint(options: EndpointOptions) {
-  const { summary, description, message, data, status = 200, errors = [], cookie, strict } = options;
+  const { summary, description, message, data, status = 200, errors = [], cookie, strict, business } = options;
   const codes: ErrorCode[] = [
     ...errors,
     ...(options.public ? [] : (['UNAUTHENTICATED'] as const)),
     ...(cookie ? (['WRONG_ORIGIN'] as const) : []),
+    ...(business ? (['NO_BUSINESS_OPEN', 'NOT_FOUND', 'FORBIDDEN', 'ORGANIZATION_NOT_READY', 'ORGANIZATION_SUSPENDED'] as const) : []),
     'TOO_MANY_REQUESTS', 'INTERNAL_ERROR',
   ];
   const model = Array.isArray(data) ? data[0] : data;
@@ -42,6 +46,7 @@ export function Endpoint(options: EndpointOptions) {
     SetMetadata(MESSAGE, message),
     SetMetadata(PUBLIC, Boolean(options.public)),
     SetMetadata(CHECK_ORIGIN, Boolean(cookie)),
+    SetMetadata(BUSINESS_ROLES, business),
     ...(strict ? [Throttle({ default: { ttl: 60_000, limit: () => Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE || 10) } })] : []),
     ApiOperation({ summary, ...(description ? { description } : {}) }),
     ...(options.public ? [] : [ApiBearerAuth()]),

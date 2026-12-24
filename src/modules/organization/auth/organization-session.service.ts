@@ -6,6 +6,8 @@ import { AppError } from '../../../common/errors/app-error';
 import { randomToken, sameHash, sha256 } from '../../../common/utils/crypto';
 import { isId } from '../../../common/utils/uuid';
 import { ENV, type Env } from '../../../config/env';
+import { OrganizationAccessService } from '../access/organization-access.service';
+import type { TenantView } from '../access/organization-access.dto';
 import { Session, type SessionDocument } from './organization-auth.schemas';
 
 const HOUR = 3_600_000;
@@ -23,6 +25,8 @@ export interface Device {
 }
 export interface IssuedSession {
   accessToken: string;
+  /** The business the token opens. */
+  tenant: TenantView | null;
   /** Null when another tab has just set the new cookie. */
   refresh: { token: string; expires: Date | null } | null;
 }
@@ -34,6 +38,7 @@ export class OrganizationSessionService {
   constructor(
     @InjectModel(Session.name) private readonly sessions: Model<Session>,
     private readonly jwt: JwtService,
+    private readonly access: OrganizationAccessService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -48,8 +53,15 @@ export class OrganizationSessionService {
     return this.issue(session, secret);
   }
 
+  /** A token for one business. The browser keeps the choice per tab, so two tabs can use two businesses. */
+  async openBusiness(userId: string, sessionId: string, tenantId: string) {
+    const { tenant } = await this.access.requireMember(userId, tenantId);
+    const view = { id: tenant._id, slug: tenant.slug };
+    return { accessToken: await this.accessToken(userId, sessionId, view), tenant: view };
+  }
+
   /** Swaps the refresh token for a new one. */
-  async refresh(token: string | undefined): Promise<IssuedSession | null> {
+  async refresh(token: string | undefined, tenantId?: string): Promise<IssuedSession | null> {
     const parsed = parse(token);
     if (!parsed) return null;
     const oldHash = sha256(parsed.secret);
@@ -61,13 +73,14 @@ export class OrganizationSessionService {
       { $set: { tokenHash: sha256(secret), rotatedAt: new Date() }, $push: { usedHashes: { $each: [oldHash], $slice: -KEEP_USED } } },
       { returnDocument: 'after' },
     );
-    if (rotated) return this.issue(rotated, secret);
+    if (rotated) return this.issue(rotated, secret, await this.stillOpen(rotated.userId, tenantId));
 
     const session = await this.sessions.findOne(active);
     if (!session?.usedHashes.includes(oldHash)) return null;
     const newestUsed = session.usedHashes.at(-1) ?? '';
     if (sameHash(newestUsed, oldHash) && Date.now() - session.rotatedAt.getTime() < TAB_GRACE) {
-      return { accessToken: await this.accessToken(session), refresh: null };
+      const tenant = await this.stillOpen(session.userId, tenantId);
+      return { accessToken: await this.accessToken(session.userId, session._id, tenant), tenant, refresh: null };
     }
     // An old token came back: it was copied, so nobody keeps this session.
     await this.sessions.updateOne({ _id: session._id }, { $set: { revokedAt: new Date() } });
@@ -77,7 +90,7 @@ export class OrganizationSessionService {
 
   /** Looks the session up on every request, so signing out works at once and not after 15 minutes. */
   async authenticate(accessToken: string) {
-    let claims: { sub: string; sid: string };
+    let claims: { sub: string; sid: string; tid?: string };
     try {
       claims = await this.jwt.verifyAsync(accessToken, {
         secret: this.env.jwtUserKey, algorithms: [TOKEN.algorithm], issuer: TOKEN.issuer, audience: TOKEN.audience,
@@ -86,7 +99,7 @@ export class OrganizationSessionService {
       return null;
     }
     const active = await this.sessions.exists({ _id: claims.sid, userId: claims.sub, revokedAt: null, expiresAt: { $gt: new Date() } });
-    return active ? { id: claims.sub, sessionId: claims.sid } : null;
+    return active ? { id: claims.sub, sessionId: claims.sid, tenantId: claims.tid ?? null } : null;
   }
 
   async list(userId: string, currentId: string) {
@@ -123,16 +136,28 @@ export class OrganizationSessionService {
     );
   }
 
-  private async issue(session: SessionDocument, secret: string): Promise<IssuedSession> {
+  /** The person stays signed in when the business was suspended or they were removed from it. */
+  private async stillOpen(userId: string, tenantId: string | undefined): Promise<TenantView | null> {
+    if (!tenantId) return null;
+    try {
+      const { tenant } = await this.access.requireMember(userId, tenantId);
+      return { id: tenant._id, slug: tenant.slug };
+    } catch (error) {
+      if (error instanceof AppError) return null;
+      throw error;
+    }
+  }
+
+  private async issue(session: SessionDocument, secret: string, tenant: TenantView | null = null): Promise<IssuedSession> {
     return {
-      accessToken: await this.accessToken(session),
+      accessToken: await this.accessToken(session.userId, session._id, tenant), tenant,
       refresh: { token: `${session._id}.${secret}`, expires: session.remember ? session.expiresAt : null },
     };
   }
 
-  private accessToken(session: SessionDocument) {
+  private accessToken(userId: string, sessionId: string, tenant: TenantView | null) {
     return this.jwt.signAsync(
-      { sub: session.userId, sid: session._id },
+      { sub: userId, sid: sessionId, ...(tenant ? { tid: tenant.id } : {}) },
       { secret: this.env.jwtUserKey, expiresIn: ACCESS_SECONDS, ...TOKEN },
     );
   }

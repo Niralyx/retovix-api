@@ -32,6 +32,11 @@ it('Swagger describes every endpoint with summary, group, success and error answ
   }
 });
 
+it('every shop endpoint says who may use it', () => {
+  const open = operations().filter(({ path, operation }) => path.includes('/tenant/') && !JSON.stringify(operation.responses).includes('NO_BUSINESS_OPEN'));
+  expect(open.map(({ name }) => name)).toEqual([]);
+});
+
 it('every endpoint marked as protected in Swagger refuses a request without a token', async () => {
   const closed = operations().filter(({ operation }) => JSON.stringify(operation.security ?? []).includes('bearer'));
   expect(closed.length).toBeGreaterThanOrEqual(10);

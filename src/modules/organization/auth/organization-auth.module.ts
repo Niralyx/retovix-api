@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
+import { OrganizationAccessModule } from '../access/organization-access.module';
 import { OrganizationAccountModule } from '../account/organization-account.module';
 import { OrganizationLoginController } from './organization-login.controller';
 import { OrganizationSignupController } from './organization-signup.controller';
@@ -11,6 +12,7 @@ import { OrganizationSignupService } from './organization-signup.service';
 
 @Module({
   imports: [
+    OrganizationAccessModule,
     OrganizationAccountModule,
     JwtModule.register({}),
     MongooseModule.forFeature([
