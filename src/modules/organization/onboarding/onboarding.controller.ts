@@ -3,15 +3,16 @@ import { ApiTags } from '@nestjs/swagger';
 import { Endpoint } from '../../../common/http/endpoint';
 import { CurrentBusiness, type CurrentBusinessInfo } from '../access/business.guard';
 import {
-  BranchDto, BusinessDetailsDto, CatalogDto, CurrencyTaxDto, EmailSenderDto, ModulesDto, OnboardingView, OpeningStockDto, SkipStepDto, StaffInvitesDto,
+  BranchDto, BusinessDetailsDto, CatalogDto, EmailSenderDto, ModulesDto, OnboardingView, OpeningStockDto, SkipStepDto, StaffInvitesDto,
 } from './onboarding.dto';
 import { OnboardingService } from './onboarding.service';
+import { SETUP_STEPS, type SetupStep } from './setup-progress';
 
-const Step = (number: number, path: string, summary: string, description = '') =>
+const Save = (path: string, summary: string, description = '') =>
   applyDecorators(
     Put(path),
     Endpoint({
-      summary: `Step ${number}: ${summary}`, message: 'Saved.', data: OnboardingView, business: ['owner'], errors: ['VALIDATION_FAILED'],
+      summary, message: 'Saved.', data: OnboardingView, business: ['owner'], errors: ['VALIDATION_FAILED'],
       description: `${description} Answers with the whole setup.`.trim(),
     }),
   );
@@ -22,54 +23,49 @@ export class OnboardingController {
   constructor(private readonly onboarding: OnboardingService) {}
 
   @Get()
-  @Endpoint({ summary: 'The 8 setup steps', message: 'Setup loaded.', data: OnboardingView, business: ['owner'], description: 'Of the business that is open.' })
+  @Endpoint({ summary: 'The 8 setup steps', message: 'Setup loaded.', data: OnboardingView, business: ['owner'], description: 'Of the business that is open: 1 store, 2 tax, 3 items, 4 stock, 5 preferences, 6 POS register, 7 mobile store, 8 team. Step 2 is saved with PUT /tenant/gst-settings.' })
   view(@CurrentBusiness() business: CurrentBusinessInfo) {
     return this.onboarding.view(business);
   }
 
-  @Step(1, 'business-details', 'name, contact, tax number and address', 'The country cannot change.')
+  @Save('business-details', 'Step 1: name, contact, tax number and address', 'The country cannot change.')
   businessDetails(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: BusinessDetailsDto) {
     return this.onboarding.saveBusinessDetails(business, body);
   }
 
-  @Step(2, 'currency-tax', 'currency, timezone and default tax')
-  currencyTax(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: CurrencyTaxDto) {
-    return this.onboarding.saveCurrencyTax(business, body);
-  }
-
-  @Step(3, 'branch', 'first branch and working hours')
+  @Save('branch', 'First branch and working hours', 'Not a step of the setup.')
   branch(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: BranchDto) {
     return this.onboarding.saveBranch(business, body);
   }
 
-  @Step(4, 'modules', 'modules of the first branch')
+  @Save('modules', 'Step 5: store preferences', 'The modules of the first branch.')
   modules(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: ModulesDto) {
     return this.onboarding.saveModules(business, body);
   }
 
-  @Step(5, 'catalog', 'categories and first products', 'Kept as a draft until the catalogue is built.')
+  @Save('catalog', 'Step 3: categories and first products', 'Kept as a draft until the catalogue is built.')
   catalog(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: CatalogDto) {
     return this.onboarding.saveCatalog(business, body);
   }
 
-  @Step(6, 'opening-stock', 'opening stock', 'Kept as a draft until stock is built.')
+  @Save('opening-stock', 'Step 4: opening stock', 'Kept as a draft until stock is built.')
   openingStock(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: OpeningStockDto) {
     return this.onboarding.saveOpeningStock(business, body);
   }
 
-  @Step(7, 'email-sender', 'email sender', 'Has no password yet, so emails still use the platform server.')
+  @Save('email-sender', 'Email sender', 'Not a step of the setup. Has no password yet, so emails still use the platform server.')
   emailSender(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: EmailSenderDto) {
-    return this.onboarding.saveDraft(business, 7, { emailSender: body });
+    return this.onboarding.saveEmailSender(business, body);
   }
 
-  @Step(8, 'staff-invites', 'staff to invite', 'Keeps the list. Does not send invitations.')
+  @Save('staff-invites', 'Step 8: staff to invite', 'Keeps the list. Does not send invitations.')
   staffInvites(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: StaffInvitesDto) {
-    return this.onboarding.saveDraft(business, 8, { staffInvites: body });
+    return this.onboarding.saveDraft(business, 'team', { staffInvites: body });
   }
 
   @Post('skip')
-  @Endpoint({ summary: 'Skip step 6, 7 or 8', message: 'Skipped.', data: OnboardingView, business: ['owner'], errors: ['VALIDATION_FAILED'] })
+  @Endpoint({ summary: 'Skip step 4, 6, 7 or 8', message: 'Skipped.', data: OnboardingView, business: ['owner'], errors: ['VALIDATION_FAILED'] })
   skip(@CurrentBusiness() business: CurrentBusinessInfo, @Body() { step }: SkipStepDto) {
-    return this.onboarding.saveDraft(business, step, {});
+    return this.onboarding.saveDraft(business, SETUP_STEPS[step - 1] as SetupStep, {});
   }
 }

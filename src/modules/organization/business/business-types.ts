@@ -3,6 +3,7 @@ export const INDUSTRIES = ['grocery', 'bakery', 'clothing', 'electronics', 'rest
 export const VERTICALS = ['retail', 'restaurant'] as const;
 
 export const LANGUAGES = ['en'] as const;
+export const DATE_FORMATS = ['dd MMM yyyy', 'dd/MM/yyyy', 'dd-MM-yyyy', 'dd.MM.yyyy', 'EEE, dd MMM yyyy', 'MM/dd/yyyy', 'MMM dd, yyyy', 'yyyy-MM-dd'] as const;
 
 export type Vertical = (typeof VERTICALS)[number];
 

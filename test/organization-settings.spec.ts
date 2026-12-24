@@ -39,8 +39,57 @@ it('refuses wrong, empty and fixed settings', async () => {
   const { token, profile } = await business();
   const bad = await patch(profile, token, { businessName: ' ', phone: null, gstin: 'X', fiscalYearStartMonth: 13, timezone: 'Mars/One' }).expect(400);
   expect(bad.body.errors.map((e: { field: string }) => e.field).sort()).toEqual(['businessName', 'fiscalYearStartMonth', 'gstin', 'phone', 'timezone']);
-  for (const fixed of [{ country: 'US' }, { businessType: 'bakery' }, { vertical: 'restaurant' }]) await patch(profile, token, fixed).expect(400);
+  for (const fixed of [{ country: 'US' }, { businessType: 'cafe' }, { businessType: null }, { vertical: 'restaurant' }, { email: 'x@y.co' }]) await patch(profile, token, fixed).expect(400);
   expect((await t.get(profile, token)).body.data.businessName).toBe('Siva Mart');
+});
+
+it('saves the whole profile form, finishes setup step 1 and keeps the only branch the same', async () => {
+  const { token, id, profile } = await business();
+  const before = (await t.get(profile, token)).body.data;
+  expect(before).toMatchObject({ email: `owner${count}@example.com`, website: '', logo: null, line2: '', dateFormat: 'dd MMM yyyy' });
+  const changes = {
+    businessType: 'bakery', website: 'https://sivamart.in/shop', street: '42 Anna Salai', line2: 'Floor 2', city: 'Chennai', postalCode: '600002', dateFormat: 'dd/MM/yyyy',
+  };
+  const saved = (await patch(profile, token, changes).expect(200)).body.data;
+  expect(saved).toEqual({ ...before, ...changes, businessTypeLabel: 'Bakery & Sweet Shop' });
+  expect((await patch(profile, token, { website: '', line2: '' }).expect(200)).body.data).toMatchObject({ website: '', line2: '', city: 'Chennai' });
+
+  const opened = await t.post('/organization/auth/select-tenant', { tenantId: id }, { Authorization: `Bearer ${token}` });
+  const setup = (await t.get('/tenant/onboarding', opened.body.data.accessToken)).body.data;
+  expect(setup).toMatchObject({ completedSteps: [1], currentStep: 2, businessType: 'bakery' });
+  const platform = await t.connection.collection<{ _id: string; dbName: string }>('tenants').findOne({ _id: id });
+  expect(platform).toMatchObject({ onboardingStep: 2, onboardingCompleted: false, businessType: 'bakery' });
+  const [branch] = await t.connection.useDb(platform?.dbName ?? '').collection('branches').find().toArray();
+  // The modules were chosen for the first type and may be in use.
+  expect(branch).toMatchObject({ businessType: 'bakery', address: { city: 'Chennai' }, taxNumber: '33AABCS1429B1ZS', modules: ['batch_expiry'] });
+
+  const bad = await patch(profile, token, { website: 'javascript:alert(1)', dateFormat: 'x' }).expect(400);
+  expect(bad.body.errors.map((e: { field: string }) => e.field).sort()).toEqual(['dateFormat', 'website']);
+  expect((await patch(profile, token, { postalCode: '12' }).expect(400)).body.errors[0]).toMatchObject({ field: 'postalCode' });
+});
+
+it('keeps one logo in the database of the business, only a real picture of up to 1 MB, only for its owner', async () => {
+  const { token, id, profile } = await business();
+  const upload = (content: Buffer, as = token, field = 'logo') =>
+    request(t.app.getHttpServer()).put(`/v1${profile}/logo`).set('Authorization', `Bearer ${as}`).attach(field, content, { filename: 'logo.png', contentType: 'image/png' });
+  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(20, 1)]);
+  const jpeg = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(20, 2)]);
+  expect((await upload(png).expect(200)).body.data.logo).toBe(`data:image/png;base64,${png.toString('base64')}`);
+  await upload(jpeg).expect(200);
+  expect((await t.get(profile, token)).body.data.logo).toBe(`data:image/jpeg;base64,${jpeg.toString('base64')}`);
+  const platform = await t.connection.collection<{ _id: string; dbName: string }>('tenants').findOne({ _id: id });
+  expect(await t.connection.useDb(platform?.dbName ?? '').collection('logos').countDocuments()).toBe(1);
+
+  expect((await upload(Buffer.from('<svg onload="alert(1)"/>')).expect(400)).body.errors[0].field).toBe('logo');
+  expect((await upload(Buffer.concat([png, Buffer.alloc(1024 * 1024)])).expect(413)).body.code).toBe('TOO_LARGE');
+  await upload(png, token, 'other').expect(400);
+  await request(t.app.getHttpServer()).put(`/v1${profile}/logo`).set('Authorization', `Bearer ${token}`).expect(400);
+  const other = await business();
+  await upload(png, other.token).expect(404);
+  const remove = (as: string) => request(t.app.getHttpServer()).delete(`/v1${profile}/logo`).set('Authorization', `Bearer ${as}`);
+  await remove(other.token).expect(404);
+  expect((await t.get(profile, token)).body.data.logo).toContain('image/jpeg');
+  expect((await remove(token).expect(200)).body.data.logo).toBeNull();
 });
 
 it('nobody else can read or change the settings or the plan', async () => {

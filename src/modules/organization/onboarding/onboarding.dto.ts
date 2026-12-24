@@ -1,8 +1,8 @@
 import { ApiProperty, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsFQDN, IsIn, IsInt, IsISO31661Alpha2, IsISO4217CurrencyCode, IsNotEmpty,
-  IsNumber, IsPhoneNumber, IsString, IsTimeZone, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsFQDN, IsIn, IsInt, IsISO31661Alpha2, IsNotEmpty,
+  IsNumber, IsPhoneNumber, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { LowerCase, Trim, UpperCase } from '../../../common/http/validation';
 import { MODULE_CODES } from '../business/business-modules';
@@ -12,7 +12,7 @@ import { UNIT_CODES } from '../business/organization-seed';
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const STAFF_ROLES = ['Manager', 'Cashier', 'Inventory staff', 'Accountant'];
-export const SKIPPABLE_STEPS = [6, 7, 8];
+export const SKIPPABLE_STEPS = [4, 6, 7, 8];
 
 export class SetupAddress {
   @ApiProperty({ example: 'IN', description: 'Cannot change after the business was created' }) @UpperCase() @IsISO31661Alpha2({ message: 'Select country' })
@@ -42,24 +42,6 @@ export class BusinessDetailsDto {
   email: string;
   @ApiProperty({ type: SetupAddress }) @IsNotEmpty({ message: 'Enter the address' }) @ValidateNested() @Type(() => SetupAddress)
   address: SetupAddress;
-}
-
-const taxOn = (dto: CurrencyTaxDto) => dto.taxEnabled;
-
-export class CurrencyTaxDto {
-  @ApiProperty({ example: 'INR' }) @IsISO4217CurrencyCode({ message: 'Select a currency' })
-  currency: string;
-  @ApiProperty({ example: 'Asia/Kolkata' }) @IsTimeZone({ message: 'Select a timezone' })
-  timezone: string;
-  @ApiProperty() @IsBoolean()
-  taxEnabled: boolean;
-  @ApiProperty({ example: 'GST' }) @ValidateIf(taxOn) @Trim() @IsString() @MaxLength(20) @IsNotEmpty({ message: 'Enter a tax label' })
-  taxName: string;
-  @ApiProperty({ type: Number, nullable: true, example: 5 })
-  @ValidateIf(taxOn) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Enter the default tax rate' }) @Min(0) @Max(100, { message: 'Enter at most 100' })
-  taxRatePercent: number | null;
-  @ApiProperty() @IsBoolean()
-  taxInclusive: boolean;
 }
 
 export class BranchDto {
@@ -111,7 +93,7 @@ export class CatalogDto {
 }
 
 export class OpeningStockItem {
-  @ApiProperty({ example: 'BAK-101', description: 'SKU of a product from step 5' }) @Trim() @IsString() @IsNotEmpty({ message: 'Enter SKU' })
+  @ApiProperty({ example: 'BAK-101', description: 'SKU of a product from step 3' }) @Trim() @IsString() @IsNotEmpty({ message: 'Enter SKU' })
   sku: string;
   @ApiProperty({ example: 'Butter Croissant' }) @Trim() @IsString() @MaxLength(150) @IsNotEmpty({ message: 'Enter product name' })
   name: string;
@@ -164,7 +146,13 @@ export class SkipStepDto {
   step: number;
 }
 
-class CurrencyTaxView extends CurrencyTaxDto {
+class CurrencyTaxView {
+  @ApiProperty({ example: 'INR' }) currency: string;
+  @ApiProperty({ example: 'Asia/Kolkata' }) timezone: string;
+  @ApiProperty() taxEnabled: boolean;
+  @ApiProperty({ example: 'GST 5%' }) taxName: string;
+  @ApiProperty({ type: Number, nullable: true, example: 5 }) taxRatePercent: number | null;
+  @ApiProperty() taxInclusive: boolean;
   @ApiProperty({ description: 'True after the first sale' }) currencyLocked: boolean;
 }
 

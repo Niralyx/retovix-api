@@ -36,7 +36,6 @@ const details = (changes: object = {}) => ({
   displayName: 'Siva Bakery', legalName: 'Siva Foods Pvt Ltd', taxNumber: '33aabcs1429b1zs', phone: '+919840112244', email: 'Accounts@Siva.in',
   address: { country: 'IN', state: 'Tamil Nadu', city: 'Chennai', line1: '42 Anna Salai', line2: 'Floor 2', postalCode: '600002' }, ...changes,
 });
-const tax = { currency: 'INR', timezone: 'Asia/Kolkata', taxEnabled: true, taxName: 'GST', taxRatePercent: 2.5, taxInclusive: false };
 const branch = { branchName: 'Chennai Main', branchCode: 'che1', branchPhone: '', openTime: '08:00', closeTime: '01:00', workingDays: ['mon', 'tue'] };
 const product = { name: 'Croissant', sku: 'BAK-1', category: 'Breads', unit: 'piece', price: 65.5, taxRate: 5 };
 const sender = { mode: 'platform', host: '', port: 587, secure: true, username: '', fromName: '', fromEmail: '' };
@@ -116,7 +115,7 @@ it('saves all 8 steps in the database of the shop and copies what lists need', a
   const { token, id } = await shop();
   const one = (await put('business-details', token, details()).expect(200)).body.data;
   expect(one).toMatchObject({ tenantName: 'Siva Bakery', currentStep: 2, completedSteps: [1], businessDetails: { ...details(), taxNumber: '33AABCS1429B1ZS', email: 'accounts@siva.in' } });
-  expect((await put('currency-tax', token, tax).expect(200)).body.data.currencyTax).toEqual({ ...tax, currencyLocked: false });
+  await request(t.app.getHttpServer()).put('/v1/tenant/gst-settings').set(bearer(token)).send({ registered: false }).expect(200);
   expect((await put('branch', token, branch).expect(200)).body.data.branch).toEqual({ ...branch, branchCode: 'CHE1' });
   const modules = (await put('modules', token, { enabled: ['production'] }).expect(200)).body.data.modules;
   expect(modules.filter((m: { enabled: boolean }) => m.enabled).map((m: { code: string }) => m.code)).toEqual(['production']);
@@ -124,18 +123,19 @@ it('saves all 8 steps in the database of the shop and copies what lists need', a
 
   // The last step first: the setup is not complete before every step is.
   const early = (await put('staff-invites', token, { invites: [{ email: 'c@siva.in', role: 'Cashier', branchName: 'Chennai Main' }] }).expect(200)).body.data;
-  expect(early).toMatchObject({ completed: false, currentStep: 5, completedSteps: [1, 2, 3, 4, 8] });
+  expect(early).toMatchObject({ completed: false, currentStep: 3, completedSteps: [1, 2, 5, 8] });
   const catalog = { categories: ['Breads'], starterProducts: [product] };
   await put('catalog', token, catalog).expect(200);
   const openingStock = { items: [{ sku: 'bak-1', name: 'Croissant', quantity: 40, unitCost: 28 }] };
   await put('opening-stock', token, openingStock).expect(200);
+  await t.post('/tenant/onboarding/skip', { step: 6 }, bearer(token)).expect(200);
   const last = (await t.post('/tenant/onboarding/skip', { step: 7 }, bearer(token)).expect(200)).body.data;
   expect(last).toMatchObject({ completed: true, currentStep: 8, completedSteps: [1, 2, 3, 4, 5, 6, 7, 8], catalog, openingStock });
   expect((await setup(token)).body.data).toEqual(last);
 
   const db = await database(id);
-  expect(await db?.collection('settings').findOne()).toMatchObject({ legalName: 'Siva Foods Pvt Ltd', tax: { rateBps: 250, inclusive: false }, address: { line2: 'Floor 2' } });
-  expect(await db?.collection('branches').findOne()).toMatchObject({ code: 'CHE1', openTime: '08:00', taxNumber: '33AABCS1429B1ZS', address: { city: 'Chennai' } });
+  expect(await db?.collection('settings').findOne()).toMatchObject({ legalName: 'Siva Foods Pvt Ltd', address: { line2: 'Floor 2' } });
+  expect(await db?.collection('branches').findOne()).toMatchObject({ code: 'CHE1', openTime: '08:00', taxNumber: '', address: { city: 'Chennai' } });
   const [listed] = (await t.get('/organizations', token)).body.data.tenants;
   expect(listed).toMatchObject({ name: 'Siva Bakery', onboardingCompleted: true, onboardingStep: 8 });
 });
@@ -146,7 +146,6 @@ it.each([
   ['business-details', details({ address: { ...details().address, country: 'US' } }), ['address.country']],
   ['business-details', details({ address: { ...details().address, city: null } }), ['address.city']],
   ['business-details', details({ address: undefined }), ['address']],
-  ['currency-tax', { ...tax, currency: 'XX', taxRatePercent: null, taxName: '' }, ['currency', 'taxName', 'taxRatePercent']],
   ['branch', { ...branch, branchCode: 'A', openTime: '25:00', workingDays: [] }, ['branchCode', 'openTime', 'workingDays']],
   ['modules', { enabled: ['rocket'] }, ['enabled']],
   ['catalog', { categories: ['Breads'], starterProducts: [product, { ...product, sku: 'bak-1', category: 'Cakes' }] }, ['starterProducts.1.category', 'starterProducts.1.sku']],
@@ -161,9 +160,20 @@ it.each([
   expect((await setup(token)).body.data.completedSteps).toEqual([]);
 });
 
-it('without tax neither label nor rate is needed, and only steps 6 to 8 can be skipped', async () => {
+it('only steps 4, 6, 7 and 8 can be skipped, and branch and email sender are no steps', async () => {
   const { token } = await shop();
-  await put('currency-tax', token, { ...tax, taxEnabled: false, taxName: '', taxRatePercent: null }).expect(200);
-  await put('email-sender', token, sender).expect(200);
-  await t.post('/tenant/onboarding/skip', { step: 5 }, bearer(token)).expect(400);
+  await put('branch', token, branch).expect(200);
+  expect((await put('email-sender', token, { ...sender, fromName: 'Siva' }).expect(200)).body.data).toMatchObject({ completedSteps: [], emailSender: { fromName: 'Siva' } });
+  for (const step of [0, 1, 2, 3, 5, 9]) await t.post('/tenant/onboarding/skip', { step }, bearer(token)).expect(400);
+  for (const step of [4, 6, 7, 8]) await t.post('/tenant/onboarding/skip', { step }, bearer(token)).expect(200);
+  expect((await setup(token)).body.data).toMatchObject({ completedSteps: [4, 6, 7, 8], currentStep: 1 });
+});
+
+it('keeps what a shop finished in the first version of the setup', async () => {
+  const { token, id } = await shop();
+  const db = await database(id);
+  await db?.collection('settings').updateOne({}, { $set: { 'onboarding.completedSteps': [1, 2, 3, 4, 6, 7] }, $unset: { 'onboarding.steps': '' } });
+  expect((await setup(token)).body.data).toMatchObject({ completedSteps: [1, 2, 4, 5], currentStep: 3, completed: false });
+  await t.post('/tenant/onboarding/skip', { step: 6 }, bearer(token)).expect(200);
+  expect((await setup(token)).body.data.completedSteps).toEqual([1, 2, 4, 5, 6]);
 });

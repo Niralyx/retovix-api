@@ -26,15 +26,29 @@ export class Address {
 @Schema({ _id: false })
 export class DefaultTax {
   @Prop({ type: Boolean, required: true }) enabled: boolean;
+  /** The tax rate it came from. Name and rate are copies, changed together with it. */
+  @Prop({ type: String, default: '' }) taxRateId: string;
   @Prop({ type: String, default: '' }) name: string;
   /** Hundredths of a percent: 1800 is 18%. */
   @Prop({ type: Number, required: true }) rateBps: number;
   @Prop({ type: Boolean, required: true }) inclusive: boolean;
 }
 
+/** Of a business with a GSTIN, which is `taxNumber` of the settings. */
+@Schema({ _id: false })
+export class GstRegistration {
+  @Prop({ type: String, default: 'regular' }) registrationType: string;
+  @Prop({ type: String, default: '' }) tradeName: string;
+  /** YYYY-MM-DD, or empty. */
+  @Prop({ type: String, default: '' }) registeredOn: string;
+}
+
 /** Progress of the first setup, and what was entered for modules that are not built. */
 @Schema({ _id: false })
 export class Onboarding {
+  /** Names of the finished steps, see SETUP_STEPS. */
+  @Prop({ type: [String], default: [] }) steps: string[];
+  /** Numbers of the first version of the setup, which had other steps. Only read. */
   @Prop({ type: [Number], default: [] }) completedSteps: number[];
   @Prop({ type: Object }) catalog?: object;
   @Prop({ type: Object }) openingStock?: object;
@@ -48,18 +62,29 @@ export class Settings extends BaseRecord {
   @Prop({ type: String, default: '' }) legalName: string;
   @Prop({ type: String, default: '' }) email: string;
   @Prop({ type: String, required: true }) phone: string;
+  @Prop({ type: String, default: '' }) website: string;
   @Prop({ type: Address, required: true }) address: Address;
   @Prop({ type: String, default: '' }) taxNumber: string;
   @Prop({ type: String, required: true }) currency: string;
   @Prop({ type: String, required: true }) timezone: string;
   @Prop({ type: String, required: true }) language: string;
+  /** One of DATE_FORMATS. */
+  @Prop({ type: String, default: 'dd MMM yyyy' }) dateFormat: string;
   /** 4 = April */
   @Prop({ type: Number, required: true }) fiscalYearStartMonth: number;
   /** YYYY-MM-DD */
   @Prop({ type: String, required: true }) inventoryStartDate: string;
-  /** Missing until step 2 of the first setup. */
+  @Prop({ type: GstRegistration, default: () => ({}) }) gst: GstRegistration;
+  /** Missing until a default tax was chosen. */
   @Prop({ type: DefaultTax }) tax?: DefaultTax;
   @Prop({ type: Onboarding, default: () => ({}) }) onboarding: Onboarding;
+}
+
+/** Apart from the settings, which are read often. `_id` is the id of the tenant: there is one logo. */
+@Schema(collection('logos'))
+export class Logo extends BaseRecord {
+  @Prop({ type: String, required: true }) mimeType: string;
+  @Prop({ type: Buffer, required: true }) content: Buffer;
 }
 
 @Schema(collection('branches'))
@@ -108,6 +133,7 @@ export class TaxRate extends BaseRecord {
   @Prop({ type: String, required: true }) name: string;
   /** Hundredths of a percent: 1800 is 18%. */
   @Prop({ type: Number, required: true }) rateBps: number;
+  @Prop({ type: Boolean, default: true }) active: boolean;
 }
 
 const define = <T>(type: new () => T, unique?: string) => {
@@ -117,6 +143,6 @@ const define = <T>(type: new () => T, unique?: string) => {
 };
 
 export const TENANT_MODELS = [
-  define(TenantMeta), define(Settings), define(Branch, 'code'), define(Role, 'code'),
+  define(TenantMeta), define(Settings), define(Logo), define(Branch, 'code'), define(Role, 'code'),
   define(Staff, 'userId'), define(Unit, 'code'), define(TaxRate, 'code'),
 ];
