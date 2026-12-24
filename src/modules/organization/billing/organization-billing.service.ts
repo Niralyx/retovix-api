@@ -1,0 +1,71 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import type { ClientSession, Model } from 'mongoose';
+import { AppError } from '../../../common/errors/app-error';
+import { OrganizationAccessService } from '../access/organization-access.service';
+import type { Tenant } from '../access/organization.schemas';
+import type { ChangePlanDto, PlanView, SubscriptionView } from './organization-billing.dto';
+import { Subscription } from './organization-subscription.schema';
+import { type BillingCycle, CURRENCY, type Plan, PLANS, priceOf, TRIAL_DAYS } from './plans';
+
+const DAY = 86_400_000;
+
+/** Plans and trials. No money is collected yet: a payment provider comes with subscription billing (docs/12, M9). */
+@Injectable()
+export class OrganizationBillingService {
+  constructor(
+    @InjectModel(Subscription.name) private readonly subscriptions: Model<Subscription>,
+    private readonly access: OrganizationAccessService,
+  ) {}
+
+  plans(): PlanView[] {
+    return PLANS.map((plan) => ({ ...plan, currency: CURRENCY, trialDays: plan.monthlyMinor ? TRIAL_DAYS : 0 }));
+  }
+
+  /** Part of creating a business, in the same transaction. */
+  async start(tenantId: string, plan: Plan, billing: BillingCycle, session: ClientSession) {
+    await this.subscriptions.create([{ tenantId, plan, billing, ...stateFor(plan, null) }], { session });
+  }
+
+  async view(userId: string, tenantId: string): Promise<SubscriptionView> {
+    const tenant = await this.access.requireOwner(userId, tenantId);
+    return toView(await this.subscriptions.findOne({ tenantId }).orFail(), tenant);
+  }
+
+  /** Free of charge during the trial. Moving to Free always works. */
+  async change(userId: string, tenantId: string, { plan, billing }: ChangePlanDto): Promise<SubscriptionView> {
+    const tenant = await this.access.requireOwner(userId, tenantId);
+    const current = await this.subscriptions.findOne({ tenantId }).orFail();
+    const state = stateFor(plan, current.trialEndsAt);
+    if (state.status === 'trialing' && state.trialEndsAt < new Date()) throw new AppError('PAYMENT_REQUIRED');
+    const changed = await this.subscriptions
+      .findOneAndUpdate({ tenantId }, { $set: { plan, billing, ...state } }, { returnDocument: 'after' })
+      .orFail();
+    return toView(changed, tenant);
+  }
+
+  /** For lists. */
+  async viewsFor(tenants: Tenant[]) {
+    const found = await this.subscriptions.find({ tenantId: { $in: tenants.map((t) => t._id) } }).lean();
+    return new Map(found.flatMap((s) => {
+      const tenant = tenants.find((t) => t._id === s.tenantId);
+      return tenant ? [[s.tenantId, toView(s, tenant)] as const] : [];
+    }));
+  }
+}
+
+/** The trial starts with the first paid plan and never starts again. */
+function stateFor(plan: Plan, trialEndsAt: Date | null) {
+  if (plan === 'free') return { status: 'active' as const, trialEndsAt };
+  return { status: 'trialing' as const, trialEndsAt: trialEndsAt ?? new Date(Date.now() + TRIAL_DAYS * DAY) };
+}
+
+function toView({ tenantId, plan, billing, status, trialEndsAt }: Subscription, { branchesCount }: Tenant): SubscriptionView {
+  const left = status === 'trialing' && trialEndsAt ? Math.max(0, Math.ceil((trialEndsAt.getTime() - Date.now()) / DAY)) : 0;
+  const { name, perMonthMinor, perPeriodMinor } = priceOf(plan, billing, branchesCount);
+  return {
+    tenantId, plan, planName: name, billing, status: status === 'trialing' && !left ? 'trial_ended' : status,
+    trialEndsAt: status === 'trialing' ? trialEndsAt : null, trialDaysLeft: left,
+    locations: branchesCount, currency: CURRENCY, perMonthMinor, perPeriodMinor,
+  };
+}

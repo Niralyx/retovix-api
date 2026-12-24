@@ -16,7 +16,7 @@
     "db:sync": "node dist/sync-indexes.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint src test",
-    "test": "jest"
+    "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.15",

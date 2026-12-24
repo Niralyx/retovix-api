@@ -1,8 +1,10 @@
-import { open, seal } from '../src/common/crypto';
-import { loadEnv } from '../src/common/env';
-import { render } from '../src/platform/mail/templates';
-import { assertStrongPassword } from '../src/platform/auth/passwords';
+import { open, seal } from '../src/common/utils/crypto';
+import { loadEnv } from '../src/config/env';
+import { render } from '../src/modules/mail/templates';
+import { assertStrongPassword } from '../src/modules/organization/auth/organization-password';
 import { randomBytes } from 'node:crypto';
+import { isId, newId } from '../src/common/utils/uuid';
+import { toSlug } from '../src/modules/organization/business/organization-slug';
 
 describe('encryption', () => {
   const key = randomBytes(32);
@@ -19,7 +21,7 @@ describe('encryption', () => {
 describe('settings', () => {
   const secret = randomBytes(32).toString('base64');
   const good = {
-    NODE_ENV: 'production', PLATFORM_DB_URI: 'mongodb://db/x', WEB_ORIGIN: 'https://app.example.com', ADMIN_ORIGIN: 'https://admin.example.com',
+    NODE_ENV: 'production', PLATFORM_DB_URI: 'mongodb://db/x', WEB_ORIGIN: 'https://app.example.com', ADMIN_ORIGIN: 'https://admin.example.com', SITE_ORIGIN: 'https://www.example.com',
     JWT_USER_KEY: secret, TOKEN_PEPPER: secret, DATA_ENCRYPTION_KEY: secret, MAIL_MODE: 'smtp',
     PLATFORM_SMTP_HOST: 'smtp.example.com', PLATFORM_SMTP_USER: 'u', PLATFORM_SMTP_PASS: 'p', PLATFORM_SMTP_FROM: 'a@example.com',
   };
@@ -34,11 +36,29 @@ describe('settings', () => {
 });
 
 describe('password rules', () => {
-  const about = { email: 'asha.kumar@example.com', firstName: 'Asha' };
-  it.each(['short', 'aaaaaaaaaaaaaa', 'Password12345', 'asha.kumar1234', 'qwerty123456789'])('refuses %s', (p) =>
-    expect(() => assertStrongPassword(p, about)).toThrow());
-  it.each(['Mango-river-42', 'three small brown cats'])('accepts %s', (p) => expect(() => assertStrongPassword(p, about)).not.toThrow());
+  const about = { email: 'asha.kumar@sivamart.in', name: 'Asha Ram', phone: '+919840112233' };
+  it.each([
+    'short', 'aaaaaaaaaaaa', '8462917350', // too short, too uniform, only digits
+    'Password123!', 'Admin@123', 'qwerty12#', 'Welcome@2024', // well known
+    'asha.kumar!9X', 'xxASHA2026', '@sh@River9', 'Kum4r-tree', 'Ram@12345x', 'SivaMart#77', 'a9840112233b', // personal
+  ])('refuses %s', (p) => expect(() => assertStrongPassword(p, about)).toThrow());
+  it.each(['Mango-river-42', 'three small brown cats', 'StrongPass1!', 'Program-tree-7'])('accepts %s', (p) =>
+    expect(() => assertStrongPassword(p, about)).not.toThrow());
 });
+
+it('ids are unique UUIDs that sort by time', async () => {
+  const first = newId();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(newId() > first).toBe(true);
+  const ids = Array.from({ length: 1000 }, newId);
+  expect(new Set(ids).size).toBe(1000);
+  expect(ids.every((id) => isId(id) && id[14] === '7')).toBe(true);
+  expect(isId('6769f0c2a4b1d3e5f7089123')).toBe(false);
+});
+
+it.each([
+  ['Siva Mart', 'siva-mart', true], ['  Café & Co. ', 'cafe-co', true], ['Admin', 'admin', false], ['சிவா', 'shop', false], ['AB', 'ab-shop', false],
+])('slug of %s', (name, text, free) => expect(toSlug(name)).toEqual({ text, free }));
 
 it('emails escape names', () => {
   const { html } = render({ template: 'verify-email', to: 'a@b.co', name: '<img src=x>', code: '123456' });

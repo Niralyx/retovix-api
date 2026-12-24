@@ -1,11 +1,13 @@
-import { ConsoleLogger } from '@nestjs/common';
+import { ConsoleLogger, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Connection } from 'mongoose';
 import { AppModule } from './app.module';
-import { readEnv } from './load-env-file';
-import { ensureIndexes } from './platform/db/ensure-indexes';
+import { readEnv } from './config/load-env-file';
+import { ensureIndexes } from './database/ensure-indexes';
+import { JobRunner } from './modules/jobs/job-runner';
+import { MailService } from './modules/mail/mail.service';
 import { setupApp } from './setup-app';
 
 async function start() {
@@ -15,6 +17,12 @@ async function start() {
   // In production `npm run db:sync` does this once per release.
   if (!env.production) await ensureIndexes(app.get<Connection>(getConnectionToken()));
   await app.listen(env.port);
+  if (!env.production) {
+    // One command is enough while developing. In production the worker is its own process.
+    app.get(JobRunner).start();
+    await app.get(MailService).check();
+    new Logger('Start').log(`API http://localhost:${env.port}/v1  Swagger http://localhost:${env.port}/docs`);
+  }
 }
 
 start().catch((error: unknown) => {

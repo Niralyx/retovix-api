@@ -1,0 +1,40 @@
+/** Every error the API can answer with. The code is stable; the frontend may depend on it. */
+export const ERRORS = {
+  // General
+  BAD_REQUEST: { status: 400, message: 'The request is not valid.' },
+  VALIDATION_FAILED: { status: 400, message: 'Check the marked fields.' },
+  UNAUTHENTICATED: { status: 401, message: 'Your session has ended. Sign in again.' },
+  FORBIDDEN: { status: 403, message: 'You do not have permission to do this.' },
+  WRONG_ORIGIN: { status: 403, message: 'This request is not allowed from here.' },
+  NOT_FOUND: { status: 404, message: 'Not found.' },
+  CONFLICT: { status: 409, message: 'This was changed by someone else. Reload and try again.' },
+  TOO_LARGE: { status: 413, message: 'The request is too large.' },
+  TOO_MANY_REQUESTS: { status: 429, message: 'Too many attempts. Wait a minute and try again.' },
+  INTERNAL_ERROR: { status: 500, message: 'Something went wrong. Please try again.' },
+  NOT_READY: { status: 503, message: 'Not ready.' },
+  // Accounts
+  EMAIL_EXISTS: {
+    status: 409,
+    message: 'An account already exists for this email address. Sign in or use a different email address to sign up.',
+  },
+  WEAK_PASSWORD: { status: 400, message: 'Your password is not secure. Please use a different password.' },
+  CODE_INVALID: { status: 400, message: 'This code is not correct. Check it and try again.' },
+  CODE_EXPIRED: { status: 400, message: 'This code has expired. Ask for a new one.' },
+  CODE_LOCKED: { status: 400, message: 'Too many wrong codes. Ask for a new one.' },
+  VERIFICATION_ENDED: { status: 400, message: 'This sign-up has expired. Please sign up again.' },
+  RESEND_TOO_SOON: { status: 429, message: 'Wait a moment before asking for another code.' },
+  TOO_MANY_CODES: { status: 429, message: 'Too many codes were sent to this address. Try again in an hour.' },
+  WRONG_LOGIN: { status: 401, message: 'Email or password is incorrect.' },
+  ACCOUNT_LOCKED: { status: 429, message: 'Too many failed attempts. Try again in a few minutes or set a new password.' },
+  LINK_INVALID: { status: 400, message: 'This link is old or already used. Ask for a new one.' },
+  WRONG_PASSWORD: { status: 400, message: 'Your current password is not correct.' },
+  // Businesses
+  IDEMPOTENCY_KEY_REQUIRED: { status: 400, message: 'Send an Idempotency-Key header of 8 to 100 characters.' },
+  ORGANIZATION_LIMIT: { status: 409, message: 'You have reached the number of businesses one account can create.' },
+  ORGANIZATION_NOT_READY: { status: 409, message: 'This business is still being set up. Try again in a moment.' },
+  ORGANIZATION_SUSPENDED: { status: 403, message: 'This business is suspended. Contact support.' },
+  // Plan and billing
+  PAYMENT_REQUIRED: { status: 402, message: 'The free trial has ended. Contact us to continue with a paid plan.' },
+} as const;
+
+export type ErrorCode = keyof typeof ERRORS;

@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { RETRY_DELAYS, JobsService } from '../src/platform/jobs/jobs.service';
+import { RETRY_DELAYS, JobsService } from '../src/modules/jobs/jobs.service';
 import { startApp, type TestApp } from './app';
 
 let t: TestApp;
@@ -14,21 +14,23 @@ it('health works without sign-in; everything else needs it', async () => {
   const http = t.app.getHttpServer();
   await request(http).get('/health/live').expect(200);
   await request(http).get('/health/ready').expect(200);
-  for (const path of ['/me', '/auth/sessions', '/auth/login-history']) await t.get(path).expect(401);
+  for (const path of ['/organization/account', '/organization/auth/sessions', '/organization/auth/login-history']) await t.get(path).expect(401);
   const missing = await request(http).get('/v1/nothing').expect(404);
-  expect(missing.body.error.code).toBe('NOT_FOUND');
+  expect(missing.body.code).toBe('NOT_FOUND');
 });
 
 it('limits attempts per minute', async () => {
   const statuses: number[] = [];
-  for (let i = 0; i < 4; i++) statuses.push((await t.post('/auth/forgot-password', { email: 'x@example.com' })).status);
+  for (let i = 0; i < 4; i++) statuses.push((await t.post('/organization/auth/forgot-password', { email: 'x@example.com' })).status);
   expect(statuses).toEqual([202, 202, 202, 429]);
 });
 
 it('stores job details encrypted and removes them when done', async () => {
   await t.app.get(JobsService).add(email);
   expect(JSON.stringify(await jobs().findOne())).not.toContain('123456');
-  expect(await t.emails()).toEqual([email.payload]);
+  const [sent] = await t.emails();
+  expect(sent).toMatchObject({ from: 'test@example.com', to: 'a@b.co' });
+  expect(sent?.text).toContain('123456');
   const done = await jobs().findOne();
   expect(done).toMatchObject({ status: 'done', attempts: 1 });
   expect(done).not.toHaveProperty('payload');
@@ -53,7 +55,7 @@ it('takes over the job of a stopped worker, which can then not change it', async
 });
 
 it('retries later, then gives up', async () => {
-  t.mail.send.mockRejectedValue(new Error('secret server answer'));
+  t.smtp.send.mockRejectedValue(new Error('secret server answer'));
   await t.app.get(JobsService).add(email);
   for (let i = 0; i <= RETRY_DELAYS.length; i++) {
     expect(await t.runner.runOne()).toBe(true);
@@ -63,13 +65,13 @@ it('retries later, then gives up', async () => {
     await jobs().updateOne({}, { $set: { runAt: new Date(0) } });
   }
   expect(await t.runner.runOne()).toBe(false);
-  t.mail.send.mockResolvedValue(undefined);
+  t.smtp.send.mockResolvedValue(undefined);
 });
 
 it('does not send an email that is too late', async () => {
-  t.mail.send.mockClear();
+  t.smtp.send.mockClear();
   await t.app.get(JobsService).add({ ...email, giveUpAt: new Date(Date.now() - 1000) });
   await t.runner.runOne();
-  expect(t.mail.send).not.toHaveBeenCalled();
+  expect(t.smtp.send).not.toHaveBeenCalled();
   expect(await jobs().findOne()).toMatchObject({ status: 'failed' });
 });

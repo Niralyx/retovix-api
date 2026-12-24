@@ -1,15 +1,15 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import type { Env } from './common/env';
-import { EnvelopeInterceptor, ErrorFilter } from './common/http';
-import { AuthController, MeController } from './platform/auth/auth.controller';
-import { AuthGuard } from './platform/auth/auth.guard';
-import { AuthService } from './platform/auth/auth.service';
-import { SessionsService } from './platform/auth/sessions.service';
-import { HealthController } from './platform/health/health.controller';
-import { PlatformModule } from './platform/platform.module';
+import { ErrorFilter } from './common/http/error.filter';
+import { ResponseInterceptor } from './common/http/response.interceptor';
+import type { Env } from './config/env';
+import { DatabaseModule } from './database/database.module';
+import { HealthModule } from './modules/health/health.module';
+import { JobsModule } from './modules/jobs/jobs.module';
+import { MailModule } from './modules/mail/mail.module';
+import { OrganizationAuthGuard } from './modules/organization/auth/organization-auth.guard';
+import { OrganizationModule } from './modules/organization/organization.module';
 
 @Module({})
 export class AppModule {
@@ -17,18 +17,16 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [
-        PlatformModule.forRoot(env),
-        JwtModule.register({}),
+        DatabaseModule.forRoot(env), JobsModule, MailModule,
         // Counted per API process. Move to a shared store before running more than one.
         ThrottlerModule.forRoot([{ ttl: 60_000, limit: env.rateLimit }]),
+        OrganizationModule, HealthModule,
       ],
-      controllers: [AuthController, MeController, HealthController],
       providers: [
-        AuthService,
-        SessionsService,
+        // In this order: first the limit, then sign-in.
         { provide: APP_GUARD, useClass: ThrottlerGuard },
-        { provide: APP_GUARD, useClass: AuthGuard },
-        { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
+        { provide: APP_GUARD, useClass: OrganizationAuthGuard },
+        { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
         { provide: APP_FILTER, useClass: ErrorFilter },
       ],
     };

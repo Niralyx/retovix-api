@@ -1,12 +1,14 @@
 import { type DynamicModule, Module } from '@nestjs/common';
-import type { Env } from './common/env';
-import { JobRunner } from './platform/jobs/job-runner';
-import { MailService } from './platform/mail/mail.service';
-import { PlatformModule } from './platform/platform.module';
+import type { Env } from './config/env';
+import { DatabaseModule } from './database/database.module';
+import { JobsModule } from './modules/jobs/jobs.module';
+import { MailModule } from './modules/mail/mail.module';
+import { OrganizationModule } from './modules/organization/organization.module';
 
+/** Everything that has background jobs or collections, without the HTTP server. */
 @Module({})
 export class WorkerModule {
   static forRoot(env: Env): DynamicModule {
-    return { module: WorkerModule, imports: [PlatformModule.forRoot(env)], providers: [MailService, JobRunner] };
+    return { module: WorkerModule, imports: [DatabaseModule.forRoot(env), JobsModule, MailModule, OrganizationModule] };
   }
 }

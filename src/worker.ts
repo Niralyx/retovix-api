@@ -1,7 +1,8 @@
 import { ConsoleLogger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { readEnv } from './load-env-file';
-import { JobRunner } from './platform/jobs/job-runner';
+import { readEnv } from './config/load-env-file';
+import { JobRunner } from './modules/jobs/job-runner';
+import { MailService } from './modules/mail/mail.service';
 import { WorkerModule } from './worker.module';
 
 async function start() {
@@ -9,6 +10,7 @@ async function start() {
   const app = await NestFactory.createApplicationContext(WorkerModule.forRoot(env), { logger: new ConsoleLogger({ json: env.production }) });
   app.enableShutdownHooks();
   app.get(JobRunner).start();
+  await app.get(MailService).check();
 }
 
 start().catch((error: unknown) => {

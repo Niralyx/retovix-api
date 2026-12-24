@@ -14,7 +14,7 @@
 
 <p>
   <a href="#-architecture-highlights">Architecture</a> •
-  <a href="#-current-status-m1-complete">Status</a> •
+  <a href="#-current-status">Status</a> •
   <a href="#-quick-start">Quick Start</a> •
   <a href="#-project-structure">Project Structure</a> •
   <a href="#-retovix-ecosystem">Retovix Ecosystem</a>
@@ -34,16 +34,21 @@
   - Argon2id password hashing + strong password checks.
   - 15-minute access tokens + `HttpOnly`, `SameSite=Lax` refresh cookies (`retovix_refresh`) with rotation and reuse detection.
   - `Origin` checks on cookie endpoints, Helmet security headers, strict CORS, and per-route throttling.
-  - Uniform `{ data, meta: { requestId } }` and `{ error, meta: { requestId } }` JSON envelopes.
+  - One response shape: `{ success, message, data, meta }` or `{ success, message, code, errors: [{ field, message }], meta }`.
+- **UUID version 7 ids** everywhere (`newId()`), no ObjectId.
 
 ---
 
-## ✅ Current Status (M1 Complete)
+## ✅ Current Status
 
-| Milestone | Implemented / Planned |
+| Part | State |
 | :--- | :--- |
-| **M1: Foundation & Accounts (Built & Tested)** | Env validation (`src/common/env.ts`), `AppError` + `ErrorFilter` + `EnvelopeInterceptor`, `/health/live` & `/health/ready`, Swagger, `AuthController` & `MeController` (pending OTP registration, `verify-email`, `resend-otp`, `login` with lockout, `refresh`, `logout`, `logout-all`, `forgot-password`, `reset-password`, `change-password`, `sessions`, `login-history`, `/me`), encrypted `jobs` queue, `JobRunner`, `MailService` (file + SMTP), and Jest integration suite (`mongodb-memory-server` replica set). |
-| **M2–M6 (Roadmap Next)** | `TenantContext` + `TenantDb` (`useDb` + `tenant_meta`), 8-step tenant provisioning, branches with per-branch business types & modules, custom roles & invitations, cross-tenant isolation test suite, catalog & stock ledger, tenant SMTP (AES-256-GCM + SSRF checks), POS/registers, purchases, returns, expenses, daily stats, and Admin 2FA console routes. |
+| Sign-up, email code, sign-in, sessions, password reset | Built and tested |
+| Business setup: tenant, subscription, private database, starting data, progress, my businesses | Built and tested |
+| Business settings (`/organizations/:id/business-profile`) | Built and tested |
+| Plans, 15-day trial, plan change (`/organizations/:id/subscription`) | Built and tested; no online payment yet |
+| Swagger for every endpoint, one response shape | Built and tested |
+| Not built yet | Opening a tenant (`/auth/select-tenant`), onboarding, roles and permissions, invitations, tenant SMTP, admin console, catalogue, stock, POS |
 
 ---
 
@@ -69,9 +74,8 @@ npm run dev:db
 npm run build
 npm run db:sync
 
-# Start API server (port 3000) and background worker in separate terminals
+# Start the API (port 3000). While developing it also runs the background jobs.
 npm run dev
-npm run dev:worker
 ```
 
 Swagger API docs (development only): `http://localhost:3000/docs`
@@ -81,7 +85,7 @@ Swagger API docs (development only): `http://localhost:3000/docs`
 | `npm run setup` | Create `.env` from `.env.example` with generated `JWT_USER_KEY`, `TOKEN_PEPPER`, `DATA_ENCRYPTION_KEY` |
 | `npm run dev:db` | Start local MongoDB replica set for development |
 | `npm run dev` | Start NestJS HTTP server in watch mode |
-| `npm run dev:worker` | Start background job worker in watch mode |
+| `npm run dev:worker` | Start only the worker. Needed in production (`npm run start:worker`), not while developing |
 | `npm run db:sync` | Ensure explicit MongoDB indexes (`autoIndex` is disabled) |
 | `npm run typecheck` | Run `tsc --noEmit` |
 | `npm run lint` | Run ESLint across `src` and `test` |
@@ -95,27 +99,42 @@ Swagger API docs (development only): `http://localhost:3000/docs`
 ```text
 src/
 ├── common/
-│   ├── app-error.ts         # Structured AppError class
-│   ├── crypto.ts            # SHA-256, keyed hashes, AES-256-GCM & OTP/token helpers
-│   ├── env.ts               # Startup environment validation
-│   └── http.ts              # Request ID middleware, ValidationPipe, EnvelopeInterceptor, ErrorFilter
-├── platform/
-│   ├── auth/                # AuthController, MeController, AuthService, SessionsService, AuthGuard, DTOs
-│   ├── db/                  # Mongoose schemas & explicit index sync (ensure-indexes.ts)
-│   ├── health/              # /health/live & /health/ready
-│   ├── jobs/                # MongoDB job queue (JobsService) & worker loop (JobRunner)
-│   ├── mail/                # Nodemailer transport / .dev-mail output & email templates
-│   └── platform.module.ts
-├── app.module.ts            # HTTP server root module
-├── main.ts                  # HTTP bootstrap
-├── setup-app.ts             # Shared Express/Helmet/CORS/Swagger/Pipe setup (reused by tests)
-├── worker.module.ts         # Worker root module
-└── worker.ts                # Worker bootstrap
-test/
-├── auth.spec.ts             # Registration, OTP, lockout, refresh rotation, reset flows
-├── platform.spec.ts         # Health, throttling, encrypted jobs, atomic lease & retry tests
-└── unit.spec.ts             # Env, crypto, password rules
+│   ├── errors/      # AppError and the list of error codes
+│   ├── http/        # @Endpoint (access + Swagger), response shape, error filter, validation
+│   └── utils/       # uuid.ts, crypto.ts
+├── config/          # Checked settings from .env
+├── database/        # Base record, platform connection, tenant databases, index sync
+├── modules/
+│   ├── organization/  # The customer company
+│   │   ├── auth/      # Sign-up, email code, sign-in, sessions, passwords
+│   │   ├── account/   # My profile
+│   │   ├── access/    # Who may use a business
+│   │   ├── business/  # Business types, setup, provisioning, settings
+│   │   └── billing/   # Plans, trial, plan change
+│   ├── mail/        # SmtpService (any server), MailService (queue + templates)
+│   ├── jobs/        # Encrypted queue and runner; modules register their job types
+│   └── health/
+├── app.module.ts  worker.module.ts
+└── main.ts  worker.ts  setup-app.ts  sync-indexes.ts
+test/                # auth, tenants, contract (Swagger + response shape), platform, unit
 ```
+
+### Add an endpoint
+
+```ts
+@Get()
+@Endpoint({ summary: 'My profile', message: 'Profile loaded.', data: UserView, errors: ['NOT_FOUND'] })
+```
+
+It needs sign-in unless you add `public: true`. A test fails when an endpoint has no Swagger description.
+
+### Send an email
+
+```ts
+await this.mail.queue({ template: 'verify-email', to, name, code });
+```
+
+Add new templates in `modules/mail/templates.ts`.
 
 ---
 

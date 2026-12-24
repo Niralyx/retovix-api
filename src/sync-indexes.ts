@@ -1,8 +1,8 @@
 import { NestFactory } from '@nestjs/core';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
-import { readEnv } from './load-env-file';
-import { ensureIndexes } from './platform/db/ensure-indexes';
+import { readEnv } from './config/load-env-file';
+import { ensureIndexes } from './database/ensure-indexes';
 import { WorkerModule } from './worker.module';
 
 async function sync() {

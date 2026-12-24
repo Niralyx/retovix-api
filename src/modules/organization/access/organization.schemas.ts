@@ -1,0 +1,55 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { HydratedDocument } from 'mongoose';
+import { BaseRecord, collection } from '../../../database/base.schema';
+import { Address } from '../../../database/tenant.schemas';
+import type { Vertical } from '../business/business-types';
+
+export const TENANT_STATUSES = ['provisioning', 'provisioning_failed', 'active', 'suspended', 'archived'] as const;
+export type TenantStatus = (typeof TENANT_STATUSES)[number];
+
+/** One customer company. In the platform database; its own data is in `dbName`. */
+@Schema(collection('tenants'))
+export class Tenant extends BaseRecord {
+  /** Short number for people and support. */
+  @Prop({ type: String, required: true }) orgNumber: string;
+  @Prop({ type: String, required: true }) slug: string;
+  @Prop({ type: String, required: true }) name: string;
+  @Prop({ type: String, required: true, enum: TENANT_STATUSES }) status: TenantStatus;
+  /** Finished setup steps, see PROVISIONING_STEPS. */
+  @Prop({ type: Number, required: true }) setupStep: number;
+  @Prop({ type: String, required: true }) clusterKey: string;
+  @Prop({ type: String, required: true }) dbName: string;
+  @Prop({ type: String, required: true }) ownerUserId: string;
+  /** Idempotency-Key of the request, so clicking twice creates one business. */
+  @Prop({ type: String, required: true }) requestKey: string;
+
+  @Prop({ type: String, required: true }) vertical: Vertical;
+  @Prop({ type: String, required: true }) businessType: string;
+  @Prop({ type: String, required: true }) phone: string;
+  @Prop({ type: Address, required: true }) address: Address;
+  @Prop({ type: String, default: '' }) gstin: string;
+  @Prop({ type: String, required: true }) currency: string;
+  @Prop({ type: String, required: true }) timezone: string;
+  @Prop({ type: String, required: true }) inventoryStartDate: string;
+  @Prop({ type: String, default: 'en' }) language: string;
+  @Prop({ type: Number, default: 4 }) fiscalYearStartMonth: number;
+  @Prop({ type: Number, default: 1 }) branchesCount: number;
+  @Prop({ type: Boolean, default: false }) onboardingCompleted: boolean;
+  @Prop({ type: Number, default: 1 }) onboardingStep: number;
+}
+export type TenantDocument = HydratedDocument<Tenant>;
+export const TenantSchema = SchemaFactory.createForClass(Tenant);
+TenantSchema.index({ slug: 1 }, { unique: true });
+TenantSchema.index({ orgNumber: 1 }, { unique: true });
+TenantSchema.index({ dbName: 1 }, { unique: true });
+TenantSchema.index({ ownerUserId: 1, requestKey: 1 }, { unique: true });
+
+@Schema(collection('memberships'))
+export class Membership extends BaseRecord {
+  @Prop({ type: String, required: true }) userId: string;
+  @Prop({ type: String, required: true }) tenantId: string;
+  @Prop({ type: String, required: true }) role: string;
+  @Prop({ type: Boolean, default: false }) isDefault: boolean;
+}
+export const MembershipSchema = SchemaFactory.createForClass(Membership);
+MembershipSchema.index({ userId: 1, tenantId: 1 }, { unique: true });
