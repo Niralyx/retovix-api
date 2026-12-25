@@ -1,0 +1,72 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import type { Model } from 'mongoose';
+import { AppError, type FieldError } from '../../common/errors/app-error';
+import { newId } from '../../common/utils/uuid';
+import { Branch } from '../../database/tenant.schemas';
+import type { CurrentBusinessInfo } from '../organization/access/business.guard';
+import { Tenant } from '../organization/access/organization.schemas';
+import { saveStep } from '../organization/onboarding/setup-progress';
+import type { RegisterDto, RegistersView } from './registers.dto';
+import { Register, RegisterSession } from './registers.schemas';
+
+/** The billing counters of a shop. Every change answers with the whole list: a shop has only a few. */
+@Injectable()
+export class RegistersService {
+  constructor(@InjectModel(Tenant.name) private readonly tenants: Model<Tenant>) {}
+
+  async list({ db }: CurrentBusinessInfo): Promise<RegistersView> {
+    const [registers, branches, open] = await Promise.all([
+      db.model(Register).find().sort({ createdAt: 1, _id: 1 }).lean(), db.model(Branch).find().sort({ createdAt: 1, _id: 1 }).lean(), db.model(RegisterSession).find({ status: 'open' }).lean(),
+    ]);
+    return {
+      registers: registers.map(({ _id, name, code, branchId, active, lastOpenedAt }) => {
+        const session = open.find(({ registerId }) => registerId === _id);
+        return {
+          id: _id, name, code, branchId, branch: branches.find((branch) => branch._id === branchId)?.name ?? '', active, used: Boolean(lastOpenedAt),
+          session: session ? { id: session._id, openedAt: session.openedAt.toISOString(), openedBy: session.openedByName } : null,
+        };
+      }),
+      branches: branches.filter(({ active }) => active).map(({ _id, name }) => ({ id: _id, name })),
+    };
+  }
+
+  async create(business: CurrentBusinessInfo, input: RegisterDto) {
+    await this.save(business, newId(), input, null);
+    await saveStep(this.tenants, business, 'register');
+    return this.list(business);
+  }
+
+  async update(business: CurrentBusinessInfo, id: string, input: RegisterDto) {
+    const old = await business.db.model(Register).findById(id).lean();
+    if (!old) throw new AppError('NOT_FOUND');
+    await this.save(business, id, input, old);
+    return this.list(business);
+  }
+
+  async remove(business: CurrentBusinessInfo, id: string) {
+    const { deletedCount } = await business.db.model(Register).deleteOne({ _id: id, lastOpenedAt: { $exists: false } });
+    if (!deletedCount) throw new AppError((await business.db.model(Register).exists({ _id: id })) ? 'REGISTER_IN_USE' : 'NOT_FOUND');
+    return this.list(business);
+  }
+
+  private async save({ db }: CurrentBusinessInfo, id: string, { name, code, branchId, active }: RegisterDto, old: Register | null) {
+    const [branch, others] = await Promise.all([db.model(Branch).findOne({ _id: branchId, active: { $ne: false } }).lean(), db.model(Register).find({ branchId, _id: { $ne: id } }).lean()]);
+    const errors: FieldError[] = [];
+    if (!branch && branchId !== old?.branchId) errors.push({ field: 'branchId', message: 'Select a store' });
+    if (old?.lastOpenedAt && branchId !== old.branchId) errors.push({ field: 'branchId', message: 'This register was used already, so it stays in its store' });
+    if (others.some((other) => other.name.toLowerCase() === name.toLowerCase())) errors.push({ field: 'name', message: 'Another register of this store has this name' });
+    if (others.some((other) => other.code === code)) errors.push({ field: 'code', message: 'Another register of this store has this code' });
+    if (errors.length) throw new AppError('VALIDATION_FAILED', { errors });
+    try {
+      await db.transaction(async (session) => {
+        // Changes the register, so opening it at the same moment waits for this.
+        await db.model(Register).updateOne({ _id: id }, { $set: { name, code, branchId, active } }, { upsert: !old, session });
+        if (!active && await db.model(RegisterSession).exists({ registerId: id, status: 'open' }).session(session)) throw AppError.onField('VALIDATION_FAILED', 'active', 'Close this register first');
+      });
+    } catch (error) {
+      if ((error as { code?: unknown }).code === 11000) throw AppError.onField('VALIDATION_FAILED', 'code', 'Another register of this store has this code');
+      throw error;
+    }
+  }
+}

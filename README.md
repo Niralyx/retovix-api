@@ -51,9 +51,10 @@
 | Items with variants, pictures, categories, brands and manufacturers (`/tenant/items`, `/tenant/item-options`, `/tenant/item-lists`, `/tenant/item-images`) | Built and tested |
 | Import for every module with check, progress, history and undo (`/tenant/imports`); items and opening stock use it | Built and tested |
 | Stock per store: ledger, adjustments with undo, opening stock (`/tenant/stock`) | Built and tested |
+| POS registers and their sessions (`/tenant/registers`, `/tenant/register-sessions`) | Built and tested; cash sales are added with billing |
 | Plans, 15-day trial, plan change (`/organizations/:id/subscription`) | Built and tested; no online payment yet |
 | Swagger for every endpoint, one response shape | Built and tested |
-| Not built yet | Roles and permissions, invitations, tenant SMTP, admin console, stock transfers, POS |
+| Not built yet | Roles and permissions, invitations, tenant SMTP, admin console, stock transfers, billing |
 
 ---
 
