@@ -42,7 +42,7 @@ export class RegistersController {
   }
 
   @Post('registers/:id/open')
-  @Endpoint({ summary: 'Open a register', status: 201, message: 'Register opened.', data: SessionView, business: use, errors: ['VALIDATION_FAILED', 'REGISTER_ALREADY_OPEN', 'REGISTER_INACTIVE'], description: 'Starts a session with the cash in the drawer. One register has one open session.' })
+  @Endpoint({ summary: 'Open a register', status: 201, message: 'Register opened.', data: SessionView, business: use, errors: ['VALIDATION_FAILED', 'REGISTER_ALREADY_OPEN', 'REGISTER_INACTIVE', 'STORE_CLOSED'], description: 'Starts a session with the cash in the drawer. One register has one open session.' })
   open(@CurrentBusiness() current: CurrentBusinessInfo, @CurrentUser() user: CurrentUserInfo, @Param('id') id: string, @Body() { openingCash }: OpenRegisterDto) {
     return this.sessions.open(current, user.id, id, openingCash);
   }

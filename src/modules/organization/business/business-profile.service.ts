@@ -8,7 +8,7 @@ import { Logo, Settings } from '../../../database/tenant.schemas';
 import { OrganizationAccessService } from '../access/organization-access.service';
 import { Tenant } from '../access/organization.schemas';
 import { User } from '../account/organization-user.schema';
-import { saveStep, updateFirstBranch } from '../onboarding/setup-progress';
+import { moveTaxNumber, saveStep, updateOnlyBranch } from '../onboarding/setup-progress';
 import type { BusinessProfileView, UpdateBusinessProfileDto } from './business-profile.dto';
 import { findBusinessType } from './business-types';
 import { readLogo } from './logo-file';
@@ -51,11 +51,8 @@ export class BusinessProfileService {
       this.tenants, { tenant, db }, SETUP_STEP,
       { ...same, ...given({ businessName, taxNumber: gstin, website, dateFormat }) }, { ...same, ...given({ name: businessName, gstin, businessType }) },
     );
-    // With one branch, the shop and the branch are the same place.
-    if (tenant.branchesCount === 1) {
-      const { address, taxNumber } = saved.settings;
-      await updateFirstBranch(db, { address, taxNumber, ...(businessType && { businessType }) });
-    }
+    await updateOnlyBranch(db, { address: saved.settings.address, ...(phone && { phone }), ...(businessType && { businessType }) });
+    if (gstin !== undefined) await moveTaxNumber(db, tenant.gstin, gstin);
     return this.toView(saved.tenant, db);
   }
 

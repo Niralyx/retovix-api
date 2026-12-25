@@ -58,6 +58,14 @@ export class OrganizationBillingService {
     return `${inWords(current, timezone)} → ${inWords(next, timezone)}`;
   }
 
+  /** For so many open stores, and with one more or less. */
+  async storePrice(tenantId: string, stores: number) {
+    const subscription = await this.subscriptions.findOne({ tenantId }).orFail().lean();
+    const view = (count: number) => toView(subscription, { branchesCount: count });
+    const { planName, billing, status, trialEndsAt, currency, perPeriodMinor } = view(stores);
+    return { planName, billing, status, trialEndsAt, currency, nowMinor: perPeriodMinor, oneMoreMinor: view(stores + 1).perPeriodMinor, oneLessMinor: view(Math.max(0, stores - 1)).perPeriodMinor };
+  }
+
   /** For lists. */
   async viewsFor(tenants: Tenant[]) {
     const found = await this.subscriptions.find({ tenantId: { $in: tenants.map((t) => t._id) } }).lean();
@@ -96,7 +104,7 @@ function stateFor(plan: Plan, trialEndsAt: Date | null) {
   return { status: 'trialing' as const, trialEndsAt: trialEndsAt ?? new Date(Date.now() + TRIAL_DAYS * DAY) };
 }
 
-function toView({ tenantId, plan, billing, status, trialEndsAt }: Subscription, { branchesCount }: Tenant): SubscriptionView {
+function toView({ tenantId, plan, billing, status, trialEndsAt }: Subscription, { branchesCount }: Pick<Tenant, 'branchesCount'>): SubscriptionView {
   const left = status === 'trialing' && trialEndsAt ? Math.max(0, Math.ceil((trialEndsAt.getTime() - Date.now()) / DAY)) : 0;
   const { name, perMonthMinor, perPeriodMinor } = priceOf(plan, billing, branchesCount);
   return {

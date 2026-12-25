@@ -39,6 +39,20 @@ export async function saveStep(
 
 /** Its code can change, so the oldest one is meant. */
 const oldest = { createdAt: 1, _id: 1 } as const;
-export const firstBranch = (db: TenantDatabase) => db.model(Branch).findOne().sort(oldest).orFail();
+/** Of the open ones; there is always one. */
+const open = { active: { $ne: false } };
+export const firstBranch = (db: TenantDatabase) => db.model(Branch).findOne(open).sort(oldest).orFail();
 export const updateFirstBranch = (db: TenantDatabase, changes: Partial<Branch>) =>
-  db.model(Branch).findOneAndUpdate({}, { $set: changes }, { sort: oldest }).orFail();
+  db.model(Branch).findOneAndUpdate(open, { $set: changes }, { sort: oldest }).orFail();
+
+const hasOneBranch = async (db: TenantDatabase) => (await db.model(Branch).countDocuments()) === 1;
+/** With one store, closed ones included, the business and the store are the same place. */
+export async function updateOnlyBranch(db: TenantDatabase, changes: Partial<Branch>) {
+  if (await hasOneBranch(db)) await updateFirstBranch(db, changes);
+}
+
+/** Stores with the old GSTIN of the business get the new one; stores with their own keep it. Without a registration none has one. */
+export async function moveTaxNumber(db: TenantDatabase, from: string, to: string) {
+  const all = !to || (await hasOneBranch(db));
+  if (all || from) await db.model(Branch).updateMany(all ? {} : { taxNumber: from }, { $set: { taxNumber: to } });
+}

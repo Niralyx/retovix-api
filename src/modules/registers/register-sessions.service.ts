@@ -42,7 +42,8 @@ export class RegisterSessionsService {
         if (!register.active) throw new AppError('REGISTER_INACTIVE');
         const { branchId, name } = register;
         const branch = await db.model(Branch).findById(branchId, null, { session }).lean();
-        await db.model(RegisterSession).create([{ _id: id, registerId, registerName: name, branchId, branchName: branch?.name ?? '', status: 'open', openedAt: now, openedById: userId, openedByName, openingMinor }], { session });
+        if (!branch || branch.active === false) throw new AppError('STORE_CLOSED');
+        await db.model(RegisterSession).create([{ _id: id, registerId, registerName: name, branchId, branchName: branch.name, status: 'open', openedAt: now, openedById: userId, openedByName, openingMinor }], { session });
       });
     } catch (error) {
       if ((error as { code?: unknown }).code === 11000) throw new AppError('REGISTER_ALREADY_OPEN');

@@ -9,8 +9,8 @@ import { MODULE_CODES } from '../business/business-modules';
 import { UNIT_CODES } from '../business/organization-seed';
 
 /** Field names are the ones of the setup forms, so errors appear below the right field. */
-const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+export const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const SKIPPABLE_STEPS = [4, 6, 7];
 
 export class SetupAddress {

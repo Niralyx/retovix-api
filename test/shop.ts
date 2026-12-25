@@ -18,5 +18,5 @@ export async function openShop(t: TestApp, changes: Record<string, unknown> = {}
   const call = (method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, data?: object) => request(t.app.getHttpServer())[method](`/v1/tenant${path}`).set(auth(opened)).send(data);
   const form = (path: string) => request(t.app.getHttpServer()).post(`/v1/tenant${path}`).set(auth(opened));
   const db = async () => t.connection.useDb((await t.connection.collection<{ _id: string; dbName: string }>('tenants').findOne({ _id: id }))?.dbName ?? '');
-  return { id, call, form, db };
+  return { id, token, call, form, db };
 }

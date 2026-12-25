@@ -9,7 +9,7 @@ import { User } from '../account/organization-user.schema';
 import { BUSINESS_MODULES } from '../business/business-modules';
 import { findBusinessType } from '../business/business-types';
 import { GSTIN } from '../business/organization-setup.dto';
-import { firstBranch, progress, saveStep, type SetupStep, updateFirstBranch } from './setup-progress';
+import { firstBranch, moveTaxNumber, progress, saveStep, type SetupStep, updateFirstBranch, updateOnlyBranch } from './setup-progress';
 import type {
   BranchDto, BusinessDetailsDto, CatalogDto, EmailSenderDto, ModulesDto, OnboardingView,
 } from './onboarding.dto';
@@ -72,8 +72,8 @@ export class OnboardingService {
       throw AppError.onField('VALIDATION_FAILED', 'taxNumber', 'Enter a valid 15 digit GSTIN number');
     }
     const address = { country, state, city, street: line1, line2, postalCode };
-    // With one branch, the shop and the branch are the same place.
-    if (tenant.branchesCount === 1) await updateFirstBranch(db, { address, taxNumber });
+    await updateOnlyBranch(db, { address });
+    await moveTaxNumber(db, tenant.gstin, taxNumber);
     return this.save(business, 'store', { businessName: displayName, legalName, taxNumber, phone, email, address }, { name: displayName, gstin: taxNumber, phone, address });
   }
 

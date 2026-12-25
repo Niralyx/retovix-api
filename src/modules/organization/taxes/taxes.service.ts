@@ -8,7 +8,7 @@ import { type DefaultTax, Settings, TaxRate } from '../../../database/tenant.sch
 import type { CurrentBusinessInfo } from '../access/business.guard';
 import { Tenant } from '../access/organization.schemas';
 import { NO_TAX } from '../business/organization-seed';
-import { saveStep, updateFirstBranch } from '../onboarding/setup-progress';
+import { moveTaxNumber, saveStep } from '../onboarding/setup-progress';
 import type { DefaultTaxDto, GstSettingsDto, GstSettingsView, TaxRateDto, TaxRatesView, UpdateTaxRateDto } from './taxes.dto';
 
 /** The step of the first setup that the GST settings are. */
@@ -35,7 +35,7 @@ export class TaxesService {
       : { taxNumber: '', 'tax.enabled': false, 'tax.rateBps': 0, 'tax.name': '', 'tax.taxRateId': '' };
     const { tax } = await business.db.model(Settings).findById(business.tenant._id).orFail();
     const { settings } = await saveStep(this.tenants, business, SETUP_STEP, { ...(!registered && { 'tax.inclusive': tax?.inclusive ?? true }), ...changes }, { gstin });
-    if (business.tenant.branchesCount === 1) await updateFirstBranch(business.db, { taxNumber: gstin });
+    await moveTaxNumber(business.db, business.tenant.gstin, gstin);
     return toGstView(settings);
   }
 

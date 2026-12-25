@@ -46,6 +46,11 @@ export const ERRORS = {
   ITEM_HAS_STOCK: { status: 409, message: 'This item has a stock history, so it cannot be deleted. Mark it as inactive instead.' },
   // Stock
   STOCK_ALREADY_USED: { status: 409, message: 'Some of this stock is already gone, so it cannot be undone. Make a new adjustment instead.' },
+  // Stores
+  LAST_STORE: { status: 409, message: 'This is your only open store, so it cannot be closed.' },
+  STORE_CLOSED: { status: 409, message: 'This store is closed. Open it again under Settings, Stores.' },
+  STORE_REGISTER_OPEN: { status: 409, message: 'A register of this store is still open. Close it first.' },
+  STORE_HAS_HELD_BILLS: { status: 409, message: 'This store has bills on hold. Finish or delete them first.' },
   // Registers
   REGISTER_IN_USE: { status: 409, message: 'This register was used already, so it cannot be deleted. Make it inactive instead.' },
   REGISTER_INACTIVE: { status: 409, message: 'This register is inactive. Make it active first.' },
@@ -67,6 +72,7 @@ export const ERRORS = {
   IMPORT_UNDO_NOT_POSSIBLE: { status: 409, message: 'This import cannot be undone. That is possible for 7 days, once it has ended.' },
   // Plan and billing
   PLAN_IS_PAID: { status: 409, message: 'This plan is paid. Contact us to change it.' },
+  PLAN_PRICE_CHANGED: { status: 409, message: 'The price of your plan was changed in the meantime. Check the new price.' },
   PAYMENT_REQUIRED: { status: 402, message: 'The free trial has ended. Contact us to continue with a paid plan.' },
 } as const;
 

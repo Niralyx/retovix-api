@@ -3,12 +3,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { AppError, type FieldError } from '../../common/errors/app-error';
 import { newId } from '../../common/utils/uuid';
-import { Branch } from '../../database/tenant.schemas';
+import { Branch, Settings } from '../../database/tenant.schemas';
 import { inBranches, mayUseBranch } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { Tenant } from '../organization/access/organization.schemas';
 import { saveStep } from '../organization/onboarding/setup-progress';
 import type { RegisterDto, RegistersView } from './registers.dto';
+import { otherSeries } from './number-series';
 import { Register, RegisterSession } from './registers.schemas';
 
 /** The billing counters of a shop. Every change answers with the whole list: a shop has only a few. */
@@ -24,8 +25,9 @@ export class RegistersService {
     return {
       registers: registers.map(({ _id, name, code, branchId, active, lastOpenedAt }) => {
         const session = open.find(({ registerId }) => registerId === _id);
+        const store = branches.find((branch) => branch._id === branchId);
         return {
-          id: _id, name, code, branchId, branch: branches.find((branch) => branch._id === branchId)?.name ?? '', active, used: Boolean(lastOpenedAt),
+          id: _id, name, code, branchId, branch: store?.name ?? '', storeClosed: store?.active === false, active, used: Boolean(lastOpenedAt),
           session: session ? { id: session._id, openedAt: session.openedAt.toISOString(), openedBy: session.openedByName } : null,
         };
       }),
@@ -60,6 +62,10 @@ export class RegistersService {
     if (old?.lastOpenedAt && branchId !== old.branchId) errors.push({ field: 'branchId', message: 'This register was used already, so it stays in its store' });
     if (others.some((other) => other.name.toLowerCase() === name.toLowerCase())) errors.push({ field: 'name', message: 'Another register of this store has this name' });
     if (others.some((other) => other.code === code)) errors.push({ field: 'code', message: 'Another register of this store has this code' });
+    if (branch && (!old || old.code !== code || old.branchId !== branchId)) {
+      const { taxNumber } = await db.model(Settings).findOne().orFail().lean();
+      if (await otherSeries(db, branchId, branch.taxNumber || taxNumber, [code])) errors.push({ field: 'code', message: 'A store with another GSTIN uses this code, and their bill numbers would mix. Choose another one' });
+    }
     if (errors.length) throw new AppError('VALIDATION_FAILED', { errors });
     try {
       await db.transaction(async (session) => {

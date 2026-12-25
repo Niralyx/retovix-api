@@ -44,6 +44,7 @@ export class RegisterView {
   @ApiProperty() code: string;
   @ApiProperty({ format: 'uuid' }) branchId: string;
   @ApiProperty() branch: string;
+  @ApiProperty({ description: 'It cannot be opened until its store is open again' }) storeClosed: boolean;
   @ApiProperty() active: boolean;
   @ApiProperty({ description: 'Was opened before: it keeps its store and cannot be deleted' }) used: boolean;
   @ApiProperty({ type: OpenSessionView, nullable: true }) session: OpenSessionView | null;
