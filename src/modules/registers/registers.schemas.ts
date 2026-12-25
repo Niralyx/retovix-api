@@ -37,6 +37,9 @@ export class RegisterSession extends BaseRecord {
   @Prop({ type: String, default: '' }) openedByName: string;
   @Prop({ type: Number, required: true }) openingMinor: number;
   @Prop({ type: [CashMove], default: [] }) moves: CashMove[];
+  /** Cash of its bills, without the change. Added by each sale. */
+  @Prop({ type: Number, default: 0 }) cashSalesMinor: number;
+  @Prop({ type: Number, default: 0 }) salesCount: number;
   @Prop({ type: Date, default: null }) closedAt: Date | null;
   @Prop({ type: String, default: '' }) closedByName: string;
   @Prop({ type: Number, default: null }) countedMinor: number | null;

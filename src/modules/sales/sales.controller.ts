@@ -1,0 +1,64 @@
+import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { ApiHeader, ApiTags } from '@nestjs/swagger';
+import { Endpoint } from '../../common/http/endpoint';
+import { CurrentBusiness, type CurrentBusinessInfo } from '../organization/access/business.guard';
+import { CurrentUser, type CurrentUserInfo } from '../organization/auth/current-user.decorator';
+import { CheckoutService } from './checkout.service';
+import { PosItemsService } from './pos-items.service';
+import { SaleQuotesService } from './sale-quotes.service';
+import { CheckoutDto, PosItemPageView, PosItemsQueryDto, PosItemView, PosScanQueryDto, PosView, QuoteDto, QuoteView, SalePageView, SalesQueryDto, SaleView } from './sales.dto';
+import { SalesService } from './sales.service';
+
+const business = ['owner'];
+
+@ApiTags('12. Shop: billing')
+@Controller('tenant')
+export class SalesController {
+  constructor(private readonly items: PosItemsService, private readonly quotes: SaleQuotesService, private readonly checkouts: CheckoutService, private readonly sales: SalesService) {}
+
+  @Get('pos/sessions/:id')
+  @Endpoint({ summary: 'Start the billing screen', message: 'Register loaded.', data: PosView, business, errors: ['REGISTER_NOT_OPEN'], description: 'The open register, and the categories that have items for sale.' })
+  start(@CurrentBusiness() current: CurrentBusinessInfo, @Param('id') id: string) {
+    return this.items.start(current, id);
+  }
+
+  @Get('pos/items')
+  @Endpoint({ summary: 'Items for sale', message: 'Items loaded.', data: PosItemPageView, business, errors: ['VALIDATION_FAILED', 'REGISTER_NOT_OPEN'], description: 'Each variant on its own, with its price and the stock of this store.' })
+  list(@CurrentBusiness() current: CurrentBusinessInfo, @Query() query: PosItemsQueryDto) {
+    return this.items.list(current, query);
+  }
+
+  @Get('pos/scan')
+  @Endpoint({ summary: 'Find an item by its barcode or SKU', message: 'Item found.', data: PosItemView, business, errors: ['VALIDATION_FAILED', 'ITEM_CODE_UNKNOWN', 'REGISTER_NOT_OPEN'] })
+  scan(@CurrentBusiness() current: CurrentBusinessInfo, @Query() query: PosScanQueryDto) {
+    return this.items.scan(current, query);
+  }
+
+  @Post('pos/quote')
+  @Endpoint({ summary: 'Calculate a bill', message: 'Bill calculated.', data: QuoteView, business, errors: ['VALIDATION_FAILED', 'REGISTER_NOT_OPEN'], description: 'Prices, discounts, taxes and total. Saves nothing.' })
+  quote(@CurrentBusiness() current: CurrentBusinessInfo, @Body() body: QuoteDto) {
+    return this.quotes.quote(current, body);
+  }
+
+  @Post('pos/checkout')
+  @ApiHeader({ name: 'Idempotency-Key', required: true, example: '0b9f2a0e-6c1c-4d0e-9d58-2f1c6b7e1a11', description: 'One UUID for each bill. After a lost answer send the same request again: the customer is never billed twice.' })
+  @Endpoint({
+    summary: 'Complete a sale', status: 201, message: 'Bill saved.', data: SaleView, business, errors: ['VALIDATION_FAILED', 'IDEMPOTENCY_KEY_REQUIRED', 'REGISTER_NOT_OPEN', 'SALE_TOTAL_CHANGED', 'SALE_ALREADY_SAVED'],
+    description: 'Saves bill, payments, stock and the cash of the register together. Card and UPI are what the cashier says: the bank is not asked.',
+  })
+  checkout(@CurrentBusiness() current: CurrentBusinessInfo, @CurrentUser() user: CurrentUserInfo, @Headers('idempotency-key') key: string | undefined, @Body() body: CheckoutDto) {
+    return this.checkouts.checkout(current, user.id, key, body);
+  }
+
+  @Get('sales')
+  @Endpoint({ summary: 'Bills', message: 'Bills loaded.', data: SalePageView, business, errors: ['VALIDATION_FAILED'], description: 'Newest first.' })
+  listSales(@CurrentBusiness() current: CurrentBusinessInfo, @Query() query: SalesQueryDto) {
+    return this.sales.list(current, query);
+  }
+
+  @Get('sales/:id')
+  @Endpoint({ summary: 'One bill', message: 'Bill loaded.', data: SaleView, business, description: 'Everything that the receipt needs, as it was on that day.' })
+  view(@CurrentBusiness() current: CurrentBusinessInfo, @Param('id') id: string) {
+    return this.sales.view(current, id);
+  }
+}

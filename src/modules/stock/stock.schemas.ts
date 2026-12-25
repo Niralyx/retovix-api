@@ -15,7 +15,7 @@ export class StockBalance extends BaseRecord {
   @Prop({ type: String, default: '' }) lastMovementId: string;
 }
 
-export const MOVEMENT_TYPES = ['opening', 'adjustment', 'reversal'] as const;
+export const MOVEMENT_TYPES = ['opening', 'adjustment', 'reversal', 'sale'] as const;
 
 /** The permanent history. Never changed or deleted: a mistake gets the opposite movement. */
 @Schema(collection('stock_movements'))
@@ -30,7 +30,7 @@ export class StockMovement extends BaseRecord {
   @Prop({ type: Number, required: true }) afterMilli: number;
   /** Business day, YYYY-MM-DD */
   @Prop({ type: String, required: true }) date: string;
-  @Prop({ type: String, required: true, enum: ['adjustment', 'import'] }) refType: 'adjustment' | 'import';
+  @Prop({ type: String, required: true, enum: ['adjustment', 'import', 'sale'] }) refType: 'adjustment' | 'import' | 'sale';
   @Prop({ type: String, required: true }) refId: string;
 }
 

@@ -23,7 +23,7 @@ export class RegisterSessionsService {
   async view(business: CurrentBusinessInfo, id: string): Promise<SessionView> {
     const [session, digits] = await Promise.all([this.find(business, id), this.digits(business)]);
     return {
-      ...row(session, digits), note: session.note,
+      ...row(session, digits), note: session.note, salesCount: session.salesCount ?? 0, cashSales: session.status === 'open' ? null : fromMinor(session.cashSalesMinor ?? 0, digits),
       moves: session.moves.map(({ type, amountMinor, reason, at, byName }) => ({ type, amount: fromMinor(amountMinor, digits), reason, at: at.toISOString(), by: byName })),
     };
   }
@@ -98,8 +98,8 @@ export class RegisterSessionsService {
   }
 }
 
-/** Opening + cash in − cash out. Cash sales and refunds come in here once billing is built. */
-const expected = ({ openingMinor, moves }: RegisterSession) => moves.reduce((sum, { type, amountMinor }) => (type === 'in' ? sum + amountMinor : sum - amountMinor), openingMinor);
+/** Opening + cash sales + cash in − cash out. Older sessions have no sales. */
+const expected = ({ openingMinor, cashSalesMinor = 0, moves }: RegisterSession) => moves.reduce((sum, { type, amountMinor }) => (type === 'in' ? sum + amountMinor : sum - amountMinor), openingMinor + cashSalesMinor);
 
 function row(session: RegisterSession, digits: number): SessionRowView {
   const { _id, registerId, registerName, branchName, status, openedAt, openedByName, openingMinor, closedAt, closedByName, countedMinor, expectedMinor } = session;

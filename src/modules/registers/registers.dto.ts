@@ -88,4 +88,6 @@ export class CashMoveView {
 export class SessionView extends SessionRowView {
   @ApiProperty({ type: [CashMoveView] }) moves: CashMoveView[];
   @ApiProperty() note: string;
+  @ApiProperty({ description: 'Bills of this session' }) salesCount: number;
+  @ApiProperty({ ...NULLABLE, description: 'Null while it is open, like the expected cash' }) cashSales: number | null;
 }

@@ -110,7 +110,7 @@ export class ItemsService {
     return this.view(business, id);
   }
 
-  /** Refused once stock was counted. Sales will need stock first, or have to refuse it too. */
+  /** Refused once stock was counted. A sold service may go: its bills keep a copy. */
   async remove({ db }: Business, id: string) {
     await this.find(db, id);
     await db.transaction(async (session) => {

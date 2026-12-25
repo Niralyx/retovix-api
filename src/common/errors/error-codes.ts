@@ -46,6 +46,10 @@ export const ERRORS = {
   REGISTER_INACTIVE: { status: 409, message: 'This register is inactive. Make it active first.' },
   REGISTER_ALREADY_OPEN: { status: 409, message: 'This register is already open.' },
   REGISTER_NOT_OPEN: { status: 409, message: 'This register is already closed.' },
+  // Billing
+  ITEM_CODE_UNKNOWN: { status: 404, message: 'No item for sale has this barcode or SKU.' },
+  SALE_TOTAL_CHANGED: { status: 409, message: 'A price or tax was changed in the meantime. Check the new total.' },
+  SALE_ALREADY_SAVED: { status: 409, message: 'This bill was already saved, before it was changed. Find it under Invoices and start a new bill.' },
   // Imports
   IMPORT_UNDO_NOT_POSSIBLE: { status: 409, message: 'This import cannot be undone. That is possible for 7 days, once it has ended.' },
   // Plan and billing

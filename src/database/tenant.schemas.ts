@@ -2,30 +2,24 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { IMPORT_MODELS } from '../modules/imports/imports.schemas';
 import { ITEM_MODELS } from '../modules/items/items.schemas';
 import { REGISTER_MODELS } from '../modules/registers/registers.schemas';
+import { SALE_MODELS } from '../modules/sales/sales.schemas';
 import { STOCK_MODELS } from '../modules/stock/stock.schemas';
+import { Address } from './address.schema';
 import { BaseRecord, collection } from './base.schema';
+
+export { Address };
 
 /**
  * Collections inside each tenant's own database. They need no tenantId: the database is the boundary.
  * Here is what business setup fills. Items, stock and sales add theirs from their modules.
  * Raise the version when a collection or an index is added: older databases get it when they are opened.
  */
-export const TENANT_SCHEMA_VERSION = 5;
+export const TENANT_SCHEMA_VERSION = 6;
 
 @Schema(collection('tenant_meta'))
 export class TenantMeta extends BaseRecord {
   /** `_id` is the id of the tenant that owns this database. */
   @Prop({ type: Number, required: true }) schemaVersion: number;
-}
-
-@Schema({ _id: false })
-export class Address {
-  @Prop({ type: String, default: '' }) street: string;
-  @Prop({ type: String, default: '' }) line2: string;
-  @Prop({ type: String, default: '' }) city: string;
-  @Prop({ type: String, default: '' }) state: string;
-  @Prop({ type: String, default: '' }) postalCode: string;
-  @Prop({ type: String, default: '' }) country: string;
 }
 
 @Schema({ _id: false })
@@ -149,5 +143,5 @@ const define = <T>(type: new () => T, unique?: string) => {
 export const TENANT_MODELS = [
   define(TenantMeta), define(Settings), define(Logo), define(Branch, 'code'), define(Role, 'code'),
   define(Staff, 'userId'), define(Unit, 'code'), define(TaxRate, 'code'),
-  ...ITEM_MODELS, ...IMPORT_MODELS, ...STOCK_MODELS, ...REGISTER_MODELS,
+  ...ITEM_MODELS, ...IMPORT_MODELS, ...STOCK_MODELS, ...REGISTER_MODELS, ...SALE_MODELS,
 ];
