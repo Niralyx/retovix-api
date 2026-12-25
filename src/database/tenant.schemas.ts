@@ -14,7 +14,7 @@ export { Address };
  * Here is what business setup fills. Items, stock and sales add theirs from their modules.
  * Raise the version when a collection or an index is added: older databases get it when they are opened.
  */
-export const TENANT_SCHEMA_VERSION = 6;
+export const TENANT_SCHEMA_VERSION = 7;
 
 @Schema(collection('tenant_meta'))
 export class TenantMeta extends BaseRecord {

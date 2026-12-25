@@ -69,6 +69,21 @@ function share(total: number, amounts: number[]) {
   return parts.map((part, i) => (largest.includes(i) ? part + 1 : part));
 }
 
+type SoldAmounts = Omit<PricedLine, 'totalMinor' | 'taxableMinor'> & { quantityMilli: number; costMinor: number };
+
+/**
+ * The part of a sold line that comes back now, after `beforeMilli` of it came back earlier.
+ * It is the difference of two running totals: however often a part comes back, all parts together are exactly the line.
+ */
+export function returnPart({ quantityMilli: sold, amountMinor, discountMinor, taxMinor, costMinor }: SoldAmounts, beforeMilli: number, quantityMilli: number, { inclusive, split }: TaxRules) {
+  const part = (all: number) => mulDiv(all, beforeMilli + quantityMilli, sold) - mulDiv(all, beforeMilli, sold);
+  const net = part(amountMinor - discountMinor);
+  const discount = part(discountMinor);
+  const tax = split ? 2 * part(taxMinor / 2) : part(taxMinor);
+  const taxableMinor = inclusive ? net - tax : net;
+  return { amountMinor: net + discount, discountMinor: discount, taxableMinor, taxMinor: tax, totalMinor: taxableMinor + tax, costMinor: part(costMinor) };
+}
+
 export interface TaxLine {
   taxName: string;
   rateBps: number;
@@ -88,6 +103,9 @@ export function taxSummary(lines: TaxLine[], split: boolean) {
     return split ? ['CGST', 'SGST'].map((name) => ({ name, rateBps: rateBps / 2, taxableMinor, taxMinor: taxMinor / 2 })) : [{ name: taxName, rateBps, taxableMinor, taxMinor }];
   });
 }
+
+/** "C1/26-27/", the start of the numbers of a register. GST allows 16 characters in all, so a long code is cut. */
+export const numberSeries = (registerCode: string, date: string, startMonth: number) => `${registerCode.slice(0, 4)}/${financialYear(date, startMonth)}/`;
 
 /** "26-27" for a year that starts in April, "2026" for one that starts in January. */
 export function financialYear(date: string, startMonth: number) {

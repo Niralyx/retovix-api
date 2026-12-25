@@ -50,6 +50,8 @@ export const ERRORS = {
   ITEM_CODE_UNKNOWN: { status: 404, message: 'No item for sale has this barcode or SKU.' },
   SALE_TOTAL_CHANGED: { status: 409, message: 'A price or tax was changed in the meantime. Check the new total.' },
   SALE_ALREADY_SAVED: { status: 409, message: 'This bill was already saved, before it was changed. Find it under Invoices and start a new bill.' },
+  RETURN_TOTAL_CHANGED: { status: 409, message: 'Something else of this bill was returned in the meantime. Check the new refund.' },
+  RETURN_ALREADY_SAVED: { status: 409, message: 'This return was already saved, before it was changed. Find it under Returns.' },
   // Imports
   IMPORT_UNDO_NOT_POSSIBLE: { status: 409, message: 'This import cannot be undone. That is possible for 7 days, once it has ended.' },
   // Plan and billing

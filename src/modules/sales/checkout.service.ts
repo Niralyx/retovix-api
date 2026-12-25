@@ -11,7 +11,7 @@ import { Register, RegisterSession } from '../registers/registers.schemas';
 import { today } from '../stock/stock-items.service';
 import { mulDiv, NotEnoughStock, postStock, prepareBalances } from '../stock/stock-ledger';
 import { Counter } from '../stock/stock.schemas';
-import { financialYear } from './sale-math';
+import { numberSeries } from './sale-math';
 import { SaleQuotesService, taxState } from './sale-quotes.service';
 import type { CheckoutDto, PaymentDto } from './sales.dto';
 import { Payment, Sale } from './sales.schemas';
@@ -42,8 +42,8 @@ export class CheckoutService {
     const tracked = lines.filter((line) => line.tracked);
     const now = new Date();
     const date = today(settings.timezone);
-    // GST allows 16 characters. Registers with the same code in two stores share a series, so a number exists once.
-    const series = `${register.code.slice(0, 4)}/${financialYear(date, settings.fiscalYearStartMonth)}/`;
+    // Registers with the same code in two stores share a series, so a number exists once.
+    const series = numberSeries(register.code, date, settings.fiscalYearStartMonth);
     await Promise.all([
       tracked.length ? prepareBalances(db, branchId, tracked) : undefined,
       db.model(Counter).updateOne({ _id: `sales:${series}` }, { $setOnInsert: { last: 0 } }, { upsert: true, setDefaultsOnInsert: false }),

@@ -24,6 +24,7 @@ export class RegisterSessionsService {
     const [session, digits] = await Promise.all([this.find(business, id), this.digits(business)]);
     return {
       ...row(session, digits), note: session.note, salesCount: session.salesCount ?? 0, cashSales: session.status === 'open' ? null : fromMinor(session.cashSalesMinor ?? 0, digits),
+      returnsCount: session.returnsCount ?? 0, cashRefunds: session.status === 'open' ? null : fromMinor(session.cashRefundsMinor ?? 0, digits),
       moves: session.moves.map(({ type, amountMinor, reason, at, byName }) => ({ type, amount: fromMinor(amountMinor, digits), reason, at: at.toISOString(), by: byName })),
     };
   }
@@ -58,7 +59,7 @@ export class RegisterSessionsService {
       if (!current) throw new AppError('NOT_FOUND');
       if (current.moves.some((move) => move.key === requestKey)) return;
       if (current.status !== 'open') throw new AppError('REGISTER_NOT_OPEN');
-      if (type === 'out' && amountMinor > expected(current)) throw AppError.onField('VALIDATION_FAILED', 'amount', 'There is not that much cash in the register');
+      if (type === 'out' && amountMinor > expectedCash(current)) throw AppError.onField('VALIDATION_FAILED', 'amount', 'There is not that much cash in the register');
       await db.model(RegisterSession).updateOne({ _id: id }, { $push: { moves: { key: requestKey, type, amountMinor, reason, at: new Date(), byName } } }, { session });
     });
     return this.view(business, id);
@@ -72,7 +73,7 @@ export class RegisterSessionsService {
       const current = await db.model(RegisterSession).findById(id, null, { session }).lean();
       if (!current) throw new AppError('NOT_FOUND');
       if (current.status !== 'open') throw new AppError('REGISTER_NOT_OPEN');
-      await db.model(RegisterSession).updateOne({ _id: id }, { $set: { status: 'closed', closedAt: new Date(), closedByName, countedMinor, expectedMinor: expected(current), note } }, { session });
+      await db.model(RegisterSession).updateOne({ _id: id }, { $set: { status: 'closed', closedAt: new Date(), closedByName, countedMinor, expectedMinor: expectedCash(current), note } }, { session });
     });
     return this.view(business, id);
   }
@@ -98,8 +99,8 @@ export class RegisterSessionsService {
   }
 }
 
-/** Opening + cash sales + cash in − cash out. Older sessions have no sales. */
-const expected = ({ openingMinor, cashSalesMinor = 0, moves }: RegisterSession) => moves.reduce((sum, { type, amountMinor }) => (type === 'in' ? sum + amountMinor : sum - amountMinor), openingMinor + cashSalesMinor);
+/** Opening + cash sales − cash refunds + cash in − cash out. Older sessions have no sales and returns. */
+export const expectedCash = ({ openingMinor, cashSalesMinor = 0, cashRefundsMinor = 0, moves }: RegisterSession) => moves.reduce((sum, { type, amountMinor }) => (type === 'in' ? sum + amountMinor : sum - amountMinor), openingMinor + cashSalesMinor - cashRefundsMinor);
 
 function row(session: RegisterSession, digits: number): SessionRowView {
   const { _id, registerId, registerName, branchName, status, openedAt, openedByName, openingMinor, closedAt, closedByName, countedMinor, expectedMinor } = session;

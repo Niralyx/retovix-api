@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
 import { currencyDigits, fromMinor } from '../../common/utils/money';
-import { type Address, Settings } from '../../database/tenant.schemas';
+import type { TenantDatabase } from '../../database/tenant-databases.service';
+import { type Address, Settings, Unit } from '../../database/tenant.schemas';
+import { Product } from '../items/items.schemas';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
+import { StockMovement } from '../stock/stock.schemas';
 import { totalsView } from './sale-quotes.service';
-import type { SalePageView, SalesQueryDto, SaleView } from './sales.dto';
-import { Payment, Sale } from './sales.schemas';
+import type { SalePageView, SalesQueryDto, SaleView, SellerView, SoldLineView } from './sales.dto';
+import { Payment, Sale, type SaleLine, SaleReturn, type SaleSeller } from './sales.schemas';
 
 const PAGE = 25;
 
@@ -14,32 +17,35 @@ const PAGE = 25;
 export class SalesService {
   async list(business: CurrentBusinessInfo, { search, page }: SalesQueryDto): Promise<SalePageView> {
     const { db } = business;
-    const filter = search ? { number: new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') } : {};
+    const filter = search ? { number: byNumber(search) } : {};
     const [total, sales, digits] = await Promise.all([db.model(Sale).countDocuments(filter), db.model(Sale).find(filter).sort({ soldAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(), this.digits(business)]);
-    const payments = await db.model(Payment).find({ saleId: { $in: sales.map(({ _id }) => _id) } }).lean();
+    const payments = await db.model(Payment).find({ saleId: { $in: sales.map(({ _id }) => _id) }, returnId: null }).lean();
     return {
       total, page, pageSize: PAGE,
-      items: sales.map(({ _id, number, soldAt, branchName, registerName, cashierName, lines, totalMinor }) => ({
+      items: sales.map(({ _id, number, soldAt, branchName, registerName, cashierName, lines, totalMinor, refundedMinor }) => ({
         id: _id, number, soldAt: soldAt.toISOString(), branch: branchName, register: registerName, cashier: cashierName, itemsCount: lines.length,
-        methods: payments.filter(({ saleId }) => saleId === _id).map(({ method }) => method), total: fromMinor(totalMinor, digits),
+        methods: payments.filter(({ saleId }) => saleId === _id).map(({ method }) => method), total: fromMinor(totalMinor, digits), refunded: fromMinor(refundedMinor ?? 0, digits),
       })),
     };
   }
 
   async view(business: CurrentBusinessInfo, id: string): Promise<SaleView> {
     const { db } = business;
-    const [sale, payments, digits] = await Promise.all([db.model(Sale).findById(id).lean(), db.model(Payment).find({ saleId: id }).lean(), this.digits(business)]);
+    const [sale, payments, returns, digits] = await Promise.all([db.model(Sale).findById(id).lean(), db.model(Payment).find({ saleId: id, returnId: null }).lean(), db.model(SaleReturn).find({ saleId: id }).sort({ returnedAt: 1 }).lean(), this.digits(business)]);
     if (!sale) throw new AppError('NOT_FOUND');
+    const rules = await returnRules(db, sale);
     const money = (minor: number) => fromMinor(minor, digits);
     const { number, title, soldAt, branchName, registerName, cashierName, seller, lines, taxInclusive, taxSplit, receivedMinor, changeMinor } = sale;
     return {
       ...totalsView(lines, sale, { inclusive: taxInclusive, split: taxSplit }, digits),
       id, number, title, soldAt: soldAt.toISOString(), branch: branchName, register: registerName, cashier: cashierName,
-      seller: { name: seller.name, legalName: seller.legalName, address: addressLines(seller.address), phone: seller.phone, taxNumber: seller.taxNumber },
-      lines: lines.map(({ name, sku, unit, hsnCode, quantityMilli, priceMinor, amountMinor, discountMinor, rateBps }) => ({
-        name, sku, unit, hsnCode, quantity: quantityMilli / 1000, price: money(priceMinor), amount: money(amountMinor), discount: money(discountMinor), taxRatePercent: rateBps / 100,
-      })),
+      seller: sellerView(seller),
+      lines: lines.map((line) => {
+        const { returnable = true, counted = false, decimals = 3 } = rules.get(line.variantId) ?? {};
+        return { ...soldLineView(line, digits), variantId: line.variantId, returned: (line.returnedMilli ?? 0) / 1000, returnable, counted, decimals };
+      }),
       payments: payments.map(({ method, amountMinor, reference }) => ({ method, amount: money(amountMinor), reference })), received: money(receivedMinor), change: money(changeMinor),
+      returns: returns.map(({ _id, number: creditNote, returnedAt, totalMinor }) => ({ id: _id, number: creditNote, returnedAt: returnedAt.toISOString(), total: money(totalMinor) })),
     };
   }
 
@@ -48,4 +54,29 @@ export class SalesService {
   }
 }
 
+export interface ReturnRule {
+  returnable: boolean;
+  /** It left the stock with the bill, so it can go back. */
+  counted: boolean;
+  decimals: number;
+}
+/** What the shop allows for each item of a bill. An item that was deleted since can come back. */
+export async function returnRules(db: TenantDatabase, { _id, lines }: Sale): Promise<Map<string, ReturnRule>> {
+  const [products, units, counted] = await Promise.all([
+    db.model(Product).find({ _id: { $in: lines.map(({ productId }) => productId) } }, { returnable: 1, unitCode: 1 }).lean(), db.model(Unit).find().lean(), db.model(StockMovement).distinct('variantId', { refType: 'sale', refId: _id }),
+  ]);
+  return new Map(lines.map(({ variantId, productId }) => {
+    const product = products.find((one) => one._id === productId);
+    return [variantId, { returnable: product?.returnable !== false, counted: counted.includes(variantId), decimals: units.find(({ code }) => code === product?.unitCode)?.decimals ?? 3 }];
+  }));
+}
+
+export const byNumber = (search: string) => new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+
+type LineToShow = Omit<SaleLine, 'returnedMilli'>;
+export function soldLineView({ name, sku, unit, hsnCode, quantityMilli, priceMinor, amountMinor, discountMinor, rateBps }: LineToShow, digits: number): SoldLineView {
+  const money = (minor: number) => fromMinor(minor, digits);
+  return { name, sku, unit, hsnCode, quantity: quantityMilli / 1000, price: money(priceMinor), amount: money(amountMinor), discount: money(discountMinor), taxRatePercent: rateBps / 100 };
+}
+export const sellerView = ({ name, legalName, address, phone, taxNumber }: SaleSeller): SellerView => ({ name, legalName, address: addressLines(address), phone, taxNumber });
 const addressLines = ({ street, line2, city, state, postalCode }: Address) => [street, line2, [city, [state, postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean);

@@ -1,4 +1,4 @@
-import { DiscountTooHigh, financialYear, type LineToPrice, priceSale, taxSummary } from '../src/modules/sales/sale-math';
+import { DiscountTooHigh, financialYear, type LineToPrice, numberSeries, priceSale, returnPart, taxSummary } from '../src/modules/sales/sale-math';
 
 const line = (priceMinor: number, quantityMilli: number, rateBps = 0, discount: LineToPrice['discount'] = null): LineToPrice => ({ priceMinor, quantityMilli, rateBps, discount });
 const india = { inclusive: true, split: true };
@@ -51,4 +51,31 @@ it('sums the taxes by rate', () => {
 
 it('knows the financial year', () => {
   expect([financialYear('2027-03-31', 4), financialYear('2027-04-01', 4), financialYear('2099-12-01', 4), financialYear('2026-12-31', 1)]).toEqual(['26-27', '27-28', '99-00', '2026']);
+});
+
+it('gives back exactly the line, in however many parts it comes', () => {
+  let seed = 11;
+  const random = (max: number) => { seed = (seed * 48271) % 2147483647; return seed % max; };
+  for (let run = 0; run < 500; run += 1) {
+    const rules = { inclusive: random(2) === 0, split: random(2) === 0 };
+    const quantityMilli = 1 + random(9000);
+    const [sold] = priceSale([line(100 + random(50_000), quantityMilli, [0, 500, 1800][random(3)], { type: 'percent', value: random(9000) })], null, rules);
+    if (!sold) throw new Error('no line');
+    const costMinor = random(90_000);
+    const sums = { amountMinor: 0, discountMinor: 0, taxableMinor: 0, taxMinor: 0, totalMinor: 0, costMinor: 0 };
+    for (let before = 0; before < quantityMilli;) {
+      const part = Math.min(1 + random(4000), quantityMilli - before);
+      const back = returnPart({ ...sold, quantityMilli, costMinor }, before, part, rules);
+      for (const field of Object.keys(sums) as (keyof typeof sums)[]) sums[field] += back[field];
+      expect(!rules.split || back.taxMinor % 2 === 0).toBe(true);
+      before += part;
+    }
+    expect(sums).toEqual({ ...sold, costMinor });
+  }
+});
+
+it('keeps numbers within the 16 characters of GST', () => {
+  expect(numberSeries('C1', '2026-12-25', 4)).toBe('C1/26-27/');
+  expect(`${numberSeries('COUNTR', '2026-12-25', 4)}00001`).toHaveLength(16);
+  expect(`${numberSeries('COUNTR', '2026-12-25', 4)}R0001`).toHaveLength(16);
 });

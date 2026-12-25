@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { Trim } from '../../common/http/validation';
 import { PAYMENT_METHODS, type PaymentMethod } from './sales.schemas';
 
@@ -46,6 +46,22 @@ export class SalesQueryDto {
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
 }
 
+export class ReturnLineDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() variantId: string;
+  @ApiProperty({ example: 1 }) @IsNumber(money, { message: 'Enter the quantity' }) @Min(0.001, { message: 'Enter the quantity' }) @Max(1e6) quantity: number;
+  @ApiProperty({ description: 'False: damaged, so it does not go back into the stock' }) @IsBoolean() restock: boolean;
+}
+export class ReturnQuoteDto {
+  @ApiProperty({ type: [ReturnLineDto] }) @IsArray() @ArrayMinSize(1, { message: 'Choose what comes back' }) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => ReturnLineDto) lines: ReturnLineDto[];
+}
+export class ReturnDto extends ReturnQuoteDto {
+  @ApiProperty({ format: 'uuid', description: 'The open register that pays the money back' }) @IsUUID(undefined, { message: 'Select an open register' }) sessionId: string;
+  @ApiProperty({ example: 'Wrong size' }) @Trim() @IsString() @MaxLength(200) @IsNotEmpty({ message: 'Write down the reason' }) reason: string;
+  @ApiProperty({ enum: PAYMENT_METHODS }) @IsIn(PAYMENT_METHODS) method: PaymentMethod;
+  @ApiProperty() @Trim() @IsString() @MaxLength(50) reference: string;
+  @ApiProperty({ example: 45.5, description: 'The refund that the cashier saw' }) @IsNumber(money) @Min(0) expectedTotal: number;
+}
+
 export class PosItemView {
   @ApiProperty({ format: 'uuid' }) variantId: string;
   @ApiProperty() name: string;
@@ -88,7 +104,7 @@ export class QuoteLineView {
   @ApiProperty({ description: 'After its own discount, before the one on the bill: what the line shows' }) net: number;
   @ApiProperty(NULLABLE) onHand: number | null;
 }
-class TotalsView {
+export class TotalsView {
   @ApiProperty() subtotal: number;
   @ApiProperty() discount: number;
   @ApiProperty() taxInclusive: boolean;
@@ -110,6 +126,7 @@ export class SaleRowView {
   @ApiProperty() itemsCount: number;
   @ApiProperty({ enum: PAYMENT_METHODS, isArray: true }) methods: PaymentMethod[];
   @ApiProperty() total: number;
+  @ApiProperty({ description: 'Paid back for returns' }) refunded: number;
 }
 export class SalePageView {
   @ApiProperty({ type: [SaleRowView] }) items: SaleRowView[];
@@ -128,6 +145,16 @@ export class SoldLineView {
   @ApiProperty() discount: number;
   @ApiProperty() taxRatePercent: number;
 }
+export class BillLineView extends SoldLineView {
+  @ApiProperty({ format: 'uuid' }) variantId: string;
+  @ApiProperty({ description: 'Digits after the point that its quantity may have' }) decimals: number;
+  @ApiProperty({ description: 'How much came back already' }) returned: number;
+  @ApiProperty({ description: 'False: the shop does not take this item back' }) returnable: boolean;
+  @ApiProperty({ description: 'It can go back into the stock' }) counted: boolean;
+}
+export class ReturnedLineView extends SoldLineView {
+  @ApiProperty({ type: Boolean, nullable: true, description: 'Back in stock, or damaged. Null: its stock is not counted' }) restocked: boolean | null;
+}
 export class SellerView {
   @ApiProperty() name: string;
   @ApiProperty() legalName: string;
@@ -140,6 +167,12 @@ export class PaymentView {
   @ApiProperty() amount: number;
   @ApiProperty() reference: string;
 }
+export class SaleReturnRefView {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty() number: string;
+  @ApiProperty() returnedAt: string;
+  @ApiProperty() total: number;
+}
 export class SaleView extends TotalsView {
   @ApiProperty({ format: 'uuid' }) id: string;
   @ApiProperty() number: string;
@@ -149,8 +182,42 @@ export class SaleView extends TotalsView {
   @ApiProperty() register: string;
   @ApiProperty() cashier: string;
   @ApiProperty({ type: SellerView }) seller: SellerView;
-  @ApiProperty({ type: [SoldLineView] }) lines: SoldLineView[];
+  @ApiProperty({ type: [BillLineView] }) lines: BillLineView[];
   @ApiProperty({ type: [PaymentView] }) payments: PaymentView[];
   @ApiProperty() received: number;
   @ApiProperty() change: number;
+  @ApiProperty({ type: [SaleReturnRefView] }) returns: SaleReturnRefView[];
+}
+
+export class ReturnRowView {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty({ example: 'C1/26-27/R0001' }) number: string;
+  @ApiProperty({ format: 'uuid' }) saleId: string;
+  @ApiProperty() saleNumber: string;
+  @ApiProperty() returnedAt: string;
+  @ApiProperty() reason: string;
+  @ApiProperty() cashier: string;
+  @ApiProperty({ enum: PAYMENT_METHODS, nullable: true }) method: PaymentMethod | null;
+  @ApiProperty() total: number;
+}
+export class ReturnPageView {
+  @ApiProperty({ type: [ReturnRowView] }) items: ReturnRowView[];
+  @ApiProperty() total: number;
+  @ApiProperty() page: number;
+  @ApiProperty() pageSize: number;
+}
+export class ReturnView extends TotalsView {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty() number: string;
+  @ApiProperty({ example: 'Credit Note' }) title: string;
+  @ApiProperty({ format: 'uuid' }) saleId: string;
+  @ApiProperty() saleNumber: string;
+  @ApiProperty() returnedAt: string;
+  @ApiProperty() branch: string;
+  @ApiProperty() register: string;
+  @ApiProperty() cashier: string;
+  @ApiProperty({ type: SellerView, description: 'As on the bill' }) seller: SellerView;
+  @ApiProperty() reason: string;
+  @ApiProperty({ type: [ReturnedLineView] }) lines: ReturnedLineView[];
+  @ApiProperty({ type: PaymentView, nullable: true }) refund: PaymentView | null;
 }

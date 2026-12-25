@@ -53,9 +53,10 @@
 | Stock per store: ledger, adjustments with undo, opening stock (`/tenant/stock`) | Built and tested |
 | POS registers and their sessions (`/tenant/registers`, `/tenant/register-sessions`) | Built and tested |
 | Billing: items, scan, quote, checkout (`/tenant/pos/…`) and bills (`/tenant/sales`) | Built and tested |
+| Returns and refunds with credit notes (`/tenant/sales/:id/returns`, `/tenant/returns`) | Built and tested |
 | Plans, 15-day trial, plan change (`/organizations/:id/subscription`) | Built and tested; no online payment yet |
 | Swagger for every endpoint, one response shape | Built and tested |
-| Not built yet | Roles and permissions, invitations, tenant SMTP, admin console, stock transfers, returns, customers |
+| Not built yet | Roles and permissions, invitations, tenant SMTP, admin console, stock transfers, held bills, customers |
 
 ---
 
