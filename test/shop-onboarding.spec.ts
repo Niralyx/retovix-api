@@ -111,7 +111,7 @@ it('renewing the session keeps the business of the tab, and only while it may be
   }
 });
 
-it('saves all 8 steps in the database of the shop and copies what lists need', async () => {
+it('saves all 7 steps in the database of the shop and copies what lists need', async () => {
   const { token, id } = await shop();
   const one = (await put('business-details', token, details()).expect(200)).body.data;
   expect(one).toMatchObject({ tenantName: 'Siva Bakery', currentStep: 2, completedSteps: [1], businessDetails: { ...details(), taxNumber: '33AABCS1429B1ZS', email: 'accounts@siva.in' } });
@@ -121,23 +121,26 @@ it('saves all 8 steps in the database of the shop and copies what lists need', a
   expect(modules.filter((m: { enabled: boolean }) => m.enabled).map((m: { code: string }) => m.code)).toEqual(['production']);
   expect(modules.find((m: { code: string }) => m.code === 'batch_expiry')).toMatchObject({ suggested: true, enabled: false });
 
+  // The extra modules are kept, but they are no step.
+  expect((await setup(token)).body.data.completedSteps).toEqual([1, 2]);
+  await request(t.app.getHttpServer()).put('/v1/tenant/billing-settings').set(bearer(token)).send({ roundTotal: false }).expect(200);
+
   // The last step first: the setup is not complete before every step is.
   await t.post('/tenant/staff/invitations', { invites: [{ email: 'c@siva.in', role: 'cashier', branchIds: null }] }, bearer(token)).expect(201);
   const early = (await setup(token)).body.data;
-  expect(early).toMatchObject({ completed: false, currentStep: 3, completedSteps: [1, 2, 5, 8] });
+  expect(early).toMatchObject({ completed: false, currentStep: 3, completedSteps: [1, 2, 5, 7] });
   const catalog = { categories: ['Breads'], starterProducts: [product] };
   await put('catalog', token, catalog).expect(200);
   await t.post('/tenant/onboarding/skip', { step: 4 }, bearer(token)).expect(200);
-  await t.post('/tenant/onboarding/skip', { step: 6 }, bearer(token)).expect(200);
-  const last = (await t.post('/tenant/onboarding/skip', { step: 7 }, bearer(token)).expect(200)).body.data;
-  expect(last).toMatchObject({ completed: true, currentStep: 8, completedSteps: [1, 2, 3, 4, 5, 6, 7, 8], catalog });
+  const last = (await t.post('/tenant/onboarding/skip', { step: 6 }, bearer(token)).expect(200)).body.data;
+  expect(last).toMatchObject({ completed: true, currentStep: 7, completedSteps: [1, 2, 3, 4, 5, 6, 7], catalog });
   expect((await setup(token)).body.data).toEqual(last);
 
   const db = await database(id);
   expect(await db?.collection('settings').findOne()).toMatchObject({ legalName: 'Siva Foods Pvt Ltd', address: { line2: 'Floor 2' } });
   expect(await db?.collection('branches').findOne()).toMatchObject({ code: 'CHE1', openTime: '08:00', taxNumber: '', address: { city: 'Chennai' } });
   const [listed] = (await t.get('/organizations', token)).body.data.tenants;
-  expect(listed).toMatchObject({ name: 'Siva Bakery', onboardingCompleted: true, onboardingStep: 8 });
+  expect(listed).toMatchObject({ name: 'Siva Bakery', onboardingCompleted: true, onboardingStep: 7 });
 });
 
 it.each([
@@ -158,13 +161,13 @@ it.each([
   expect((await setup(token)).body.data.completedSteps).toEqual([]);
 });
 
-it('only steps 4, 6, 7 and 8 can be skipped, and branch and email sender are no steps', async () => {
+it('only steps 4, 6 and 7 can be skipped, and branch and email sender are no steps', async () => {
   const { token } = await shop();
   await put('branch', token, branch).expect(200);
   expect((await put('email-sender', token, { ...sender, fromName: 'Siva' }).expect(200)).body.data).toMatchObject({ completedSteps: [], emailSender: { fromName: 'Siva' } });
-  for (const step of [0, 1, 2, 3, 5, 9]) await t.post('/tenant/onboarding/skip', { step }, bearer(token)).expect(400);
-  for (const step of [4, 6, 7, 8]) await t.post('/tenant/onboarding/skip', { step }, bearer(token)).expect(200);
-  expect((await setup(token)).body.data).toMatchObject({ completedSteps: [4, 6, 7, 8], currentStep: 1 });
+  for (const step of [0, 1, 2, 3, 5, 8]) await t.post('/tenant/onboarding/skip', { step }, bearer(token)).expect(400);
+  for (const step of [4, 6, 7]) await t.post('/tenant/onboarding/skip', { step }, bearer(token)).expect(200);
+  expect((await setup(token)).body.data).toMatchObject({ completedSteps: [4, 6, 7], currentStep: 1 });
 });
 
 it('keeps what a shop finished in the first version of the setup', async () => {

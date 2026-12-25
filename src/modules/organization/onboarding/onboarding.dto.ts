@@ -11,7 +11,7 @@ import { UNIT_CODES } from '../business/organization-seed';
 /** Field names are the ones of the setup forms, so errors appear below the right field. */
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const SKIPPABLE_STEPS = [4, 6, 7, 8];
+export const SKIPPABLE_STEPS = [4, 6, 7];
 
 export class SetupAddress {
   @ApiProperty({ example: 'IN', description: 'Cannot change after the business was created' }) @UpperCase() @IsISO31661Alpha2({ message: 'Select country' })
@@ -147,9 +147,9 @@ export class OnboardingView {
   @ApiProperty({ format: 'uuid' }) tenantId: string;
   @ApiProperty({ example: 'Siva Mart' }) tenantName: string;
   @ApiProperty({ example: 'grocery' }) businessType: string;
-  @ApiProperty({ example: 1, description: 'The first step that is not done, 1 to 8' }) currentStep: number;
+  @ApiProperty({ example: 1, description: 'The first step that is not done, 1 to 7' }) currentStep: number;
   @ApiProperty({ type: [Number], example: [] }) completedSteps: number[];
-  @ApiProperty({ description: 'All 8 steps are saved or skipped' }) completed: boolean;
+  @ApiProperty({ description: 'All 7 steps are saved or skipped' }) completed: boolean;
   @ApiProperty({ type: BusinessDetailsView }) businessDetails: BusinessDetailsView;
   @ApiProperty({ type: CurrencyTaxView }) currencyTax: CurrencyTaxView;
   @ApiProperty({ type: BranchDto }) branch: BranchDto;

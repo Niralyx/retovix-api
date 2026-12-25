@@ -168,7 +168,7 @@ function newItem(values: ImportValues, defaultTax: string | null): ItemInput {
     attributes: [], variants: [], sku: '', identifiers: { ean: '', upc: '', isbn: '', mpn: '' },
     forSale: true, sellingPrice: null, mrp: null, salesAccount: 'Sales', salesDescription: '', taxRateId: values.forSale === false ? null : defaultTax, hsnCode: '',
     forPurchase: false, costPrice: null, purchaseAccount: 'Cost of Goods Sold', purchaseDescription: '',
-    tracked: values.kind !== 'service', inventoryAccount: 'Inventory Asset', valuation: 'fifo', reorderPoint: null, returnable: true,
+    tracked: values.kind !== 'service', inventoryAccount: 'Inventory Asset', valuation: 'average', reorderPoint: null, returnable: true,
     size: { length: null, width: null, height: null, unit: 'cm', weight: null, weightUnit: 'kg' },
   };
 }

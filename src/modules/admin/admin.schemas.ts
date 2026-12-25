@@ -48,7 +48,7 @@ logins.index({ keyHash: 1 }, { unique: true, sparse: true });
 logins.index({ email: 1, createdAt: -1 });
 logins.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 3600 });
 
-export const AUDIT_ACTIONS = ['signed_in', 'admin_saved', 'admin_removed', 'shop_suspended', 'shop_reopened', 'plan_changed', 'sales_viewed'] as const;
+export const AUDIT_ACTIONS = ['signed_in', 'admin_saved', 'admin_removed', 'shop_suspended', 'shop_reopened', 'plan_changed', 'sales_viewed', 'release_saved', 'release_published', 'release_deleted'] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /** What our team did. Never changed or deleted. Names are copies from that moment. */

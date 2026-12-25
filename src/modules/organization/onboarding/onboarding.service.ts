@@ -89,7 +89,7 @@ export class OnboardingService {
 
   async saveModules(business: Business, { enabled }: ModulesDto) {
     await updateFirstBranch(business.db, { modules: enabled });
-    return this.save(business, 'preferences');
+    return this.view(business);
   }
 
   saveCatalog(business: Business, catalog: CatalogDto) {

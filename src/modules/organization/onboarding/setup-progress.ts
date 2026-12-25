@@ -9,7 +9,7 @@ export interface OpenBusiness {
 }
 
 /** In the order of the checklist. Saved by name, so that the order can change; the API counts them from 1. */
-export const SETUP_STEPS = ['store', 'tax', 'items', 'stock', 'preferences', 'register', 'mobile_store', 'team'] as const;
+export const SETUP_STEPS = ['store', 'tax', 'items', 'stock', 'preferences', 'register', 'team'] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 /** The first version had the steps branch (3) and email sender (7), which are no longer part of the setup. */

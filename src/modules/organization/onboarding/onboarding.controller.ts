@@ -23,7 +23,7 @@ export class OnboardingController {
   constructor(private readonly onboarding: OnboardingService) {}
 
   @Get()
-  @Endpoint({ summary: 'The 8 setup steps', message: 'Setup loaded.', data: OnboardingView, business: ['business.manage'], description: 'Of the business that is open: 1 store, 2 tax, 3 items, 4 stock, 5 preferences, 6 POS register, 7 mobile store, 8 team. Step 2 is saved with PUT /tenant/gst-settings, step 8 with POST /tenant/staff/invitations.' })
+  @Endpoint({ summary: 'The 7 setup steps', message: 'Setup loaded.', data: OnboardingView, business: ['business.manage'], description: 'Of the business that is open: 1 store, 2 tax, 3 items, 4 stock, 5 preferences, 6 POS register, 7 team. Step 2 is saved with PUT /tenant/gst-settings, step 5 with PUT /tenant/billing-settings, step 7 with POST /tenant/staff/invitations.' })
   view(@CurrentBusiness() business: CurrentBusinessInfo) {
     return this.onboarding.view(business);
   }
@@ -38,7 +38,7 @@ export class OnboardingController {
     return this.onboarding.saveBranch(business, body);
   }
 
-  @Save('modules', 'Step 5: store preferences', 'The modules of the first branch.')
+  @Save('modules', 'Extra modules of the first branch', 'Not a step of the setup, and no page shows them yet: the modules come with later versions.')
   modules(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: ModulesDto) {
     return this.onboarding.saveModules(business, body);
   }
@@ -54,7 +54,7 @@ export class OnboardingController {
   }
 
   @Post('skip')
-  @Endpoint({ summary: 'Skip step 4, 6, 7 or 8', message: 'Skipped.', data: OnboardingView, business: ['business.manage'], errors: ['VALIDATION_FAILED'] })
+  @Endpoint({ summary: 'Skip step 4, 6 or 7', message: 'Skipped.', data: OnboardingView, business: ['business.manage'], errors: ['VALIDATION_FAILED'] })
   skip(@CurrentBusiness() business: CurrentBusinessInfo, @Body() { step }: SkipStepDto) {
     return this.onboarding.saveDraft(business, SETUP_STEPS[step - 1] as SetupStep, {});
   }

@@ -8,6 +8,7 @@ import { readEnv } from './config/load-env-file';
 import { ensureIndexes } from './database/ensure-indexes';
 import { JobRunner } from './modules/jobs/job-runner';
 import { MailService } from './modules/mail/mail.service';
+import { ReleasesService } from './modules/releases/releases.service';
 import { setupApp } from './setup-app';
 
 async function start() {
@@ -15,7 +16,10 @@ async function start() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(env), { logger: new ConsoleLogger({ json: env.production }) });
   setupApp(app, env);
   // In production `npm run db:sync` does this once per release.
-  if (!env.production) await ensureIndexes(app.get<Connection>(getConnectionToken()));
+  if (!env.production) {
+    await ensureIndexes(app.get<Connection>(getConnectionToken()));
+    await app.get(ReleasesService).addFirst();
+  }
   await app.listen(env.port);
   if (!env.production) {
     // One command is enough while developing. In production the worker is its own process.

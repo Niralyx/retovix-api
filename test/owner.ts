@@ -14,7 +14,7 @@ export async function owner(t: TestApp, { email, password } = OWNER, name = 'Nil
   const { secret } = first.setup;
   const answer = await post('/verify-2fa', { loginToken: first.loginToken, code: totpCode(secret) }).expect(200);
   const token = answer.body.data.accessToken as string;
-  const call = (method: 'get' | 'post' | 'put', path: string, data?: object) => request(t.app.getHttpServer())[method](`/v1/admin${path}`).set({ Authorization: `Bearer ${token}` }).send(data);
+  const call = (method: 'get' | 'post' | 'put' | 'delete', path: string, data?: object) => request(t.app.getHttpServer())[method](`/v1/admin${path}`).set({ Authorization: `Bearer ${token}` }).send(data);
   /** Codes work once, so later ones come from the next half minute. */
   const nextCode = () => totpCode(secret, totpStep() + 1);
   return { post, call, token, secret, uri: first.setup.uri, cookie: cookieOf(answer), setCookie: String(answer.headers['set-cookie']), nextCode };

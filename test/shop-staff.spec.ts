@@ -50,7 +50,7 @@ it('invites by email, creates the account and opens only this shop', async () =>
   const { body } = await invite(shop.call, email.toUpperCase()).expect(201);
   expect(body.data).toMatchObject({ members: [{ role: 'owner', self: true, changeable: false }], invitations: [{ email, roleName: 'Cashier', branchIds: null, expired: false, changeable: true, invitedBy: 'Asha K' }], allBranches: true });
   expect(body.data.roles.map(({ code }: { code: string }) => code)).toEqual(['manager', 'cashier', 'inventory', 'accountant']);
-  expect((await shop.call('get', '/onboarding')).body.data.completedSteps).toContain(8);
+  expect((await shop.call('get', '/onboarding')).body.data.completedSteps).toContain(7);
 
   const [mail] = (await t.emails()).slice(-1);
   expect(mail).toMatchObject({ to: email, subject: 'Siva Mart invites you to Retovix' });
