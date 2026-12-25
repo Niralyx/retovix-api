@@ -98,6 +98,7 @@ Swagger API docs (development only): `http://localhost:3000/docs`
 | `npm run setup` | Create `.env` with generated secrets. In an existing `.env` it only adds secrets that are missing |
 | `npm run dev:db` | Start local MongoDB replica set for development |
 | `npm run dev` | Start NestJS HTTP server in watch mode |
+| `npm run dev:all` | Everything in one window: database, API, web, admin and public site. The four projects must lie next to each other. `npm run dev:all -- web` starts only the shop app and what it needs |
 | `npm run dev:worker` | Start only the worker. Needed in production (`npm run start:worker`), not while developing |
 | `npm run db:sync` | Ensure explicit MongoDB indexes (`autoIndex` is disabled) |
 | `npm run admin -- save you@example.com "Your Name"` | Account for the owner console: a new one, or a new password and authenticator app. Asks for the password. Also `remove <email>` and `list`. Needs `npm run build` |

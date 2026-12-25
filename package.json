@@ -9,6 +9,7 @@
     "setup": "node scripts/setup-env.mjs",
     "dev:db": "node scripts/dev-db.mjs",
     "dev": "nest start --watch",
+    "dev:all": "node scripts/dev-all.mjs",
     "dev:worker": "nest start --watch --entryFile worker",
     "build": "nest build",
     "start": "node dist/main.js",
