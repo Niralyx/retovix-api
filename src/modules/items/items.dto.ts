@@ -7,6 +7,7 @@ import { Trim } from '../../common/http/validation';
 
 export const ITEM_LISTS = ['categories', 'brands', 'manufacturers'] as const;
 export type ItemList = (typeof ITEM_LISTS)[number];
+export const UNIT_DECIMALS = [0, 3];
 export const MAX_VARIANTS = 100;
 export const MAX_IMAGES = 15;
 
@@ -152,6 +153,13 @@ export class ItemNameDto {
   name: string;
 }
 
+export class UnitDto {
+  @ApiProperty({ example: 'Dozen' }) @Trim() @IsString() @MaxLength(60) @IsNotEmpty({ message: 'Enter a name' })
+  name: string;
+  @ApiProperty({ enum: UNIT_DECIMALS, description: 'Digits after the point that a quantity may have. 0: whole numbers only' }) @IsIn(UNIT_DECIMALS, { message: 'Select how it is counted' })
+  decimals: number;
+}
+
 export class ItemRowView {
   @ApiProperty({ format: 'uuid' }) id: string;
   @ApiProperty() name: string;
@@ -197,6 +205,19 @@ export class ItemOptionsView {
   @ApiProperty({ type: [NameView] }) brands: NameView[];
   @ApiProperty({ type: [NameView] }) manufacturers: NameView[];
   @ApiProperty({ type: [UnitView] }) units: UnitView[];
+}
+
+export class NameInUseView extends NameView {
+  @ApiProperty({ description: 'How many items use it, inactive ones too' }) items: number;
+}
+export class UnitInUseView extends NameInUseView {
+  @ApiProperty({ description: 'Digits after the point that a quantity may have' }) decimals: number;
+}
+export class ItemSetupView {
+  @ApiProperty({ type: [NameInUseView] }) categories: NameInUseView[];
+  @ApiProperty({ type: [NameInUseView] }) brands: NameInUseView[];
+  @ApiProperty({ type: [NameInUseView] }) manufacturers: NameInUseView[];
+  @ApiProperty({ type: [UnitInUseView] }) units: UnitInUseView[];
 }
 
 export class ItemImageView {

@@ -133,6 +133,56 @@ it('manages the lists and does not delete a name that is used', async () => {
   expect((await call('delete', `/item-lists/brands/${brands[0].id}`).expect(200)).body.data.brands).toEqual([]);
 });
 
+it('renames a name for all its items and counts them', async () => {
+  const { call } = await shop();
+  const saved = (await call('post', '/items', item()).expect(201)).body.data;
+  await call('post', '/item-lists/categories', { name: 'Snacks' }).expect(201);
+  const { categories } = (await call('get', '/item-setup').expect(200)).body.data;
+  expect(categories).toEqual([{ id: expect.any(String), name: 'Groceries', items: 1 }, { id: expect.any(String), name: 'Snacks', items: 0 }]);
+  const path = `/item-lists/categories/${categories[0].id}`;
+  expect((await call('put', path, { name: 'SNACKS' }).expect(400)).body.errors[0].field).toBe('name');
+  await call('put', path, { name: '  ' }).expect(400);
+  await call('put', `/item-lists/categories/${randomUUID()}`, { name: 'Other' }).expect(404);
+  // Only the letters differ: still the same name.
+  await call('put', path, { name: 'GROCERIES' }).expect(200);
+  expect((await call('put', path, { name: 'Staples' }).expect(200)).body.data.categories[1]).toMatchObject({ name: 'Staples', items: 1 });
+  expect((await call('get', `/items/${saved.id}`)).body.data.category).toBe('Staples');
+});
+
+it('adds, changes and deletes units, and keeps parts that exist', async () => {
+  const { call, db } = await shop();
+  const units = async () => (await call('get', '/item-setup')).body.data.units as { id: string; name: string; decimals: number; items: number }[];
+  const one = async (name: string) => (await units()).find((unit) => unit.name === name)!;
+  await call('post', '/units', { name: 'Dozen', decimals: 0 }).expect(201);
+  // By name, and by the short code of a unit.
+  for (const name of ['dozen', 'KG', 'Kilogram']) expect((await call('post', '/units', { name, decimals: 0 }).expect(400)).body.errors[0].field).toBe('name');
+  expect((await call('post', '/units', { name: 'Metre', decimals: 2 }).expect(400)).body.errors[0].field).toBe('decimals');
+  const dozen = await one('Dozen');
+  expect(dozen).toMatchObject({ decimals: 0, items: 0 });
+  const saved = (await call('post', '/items', item({ unit: 'dozen' })).expect(201)).body.data;
+  await call('put', `/units/${dozen.id}`, { name: 'Dozens', decimals: 3 }).expect(200);
+  expect(await one('Dozens')).toMatchObject({ id: dozen.id, decimals: 3, items: 1 });
+  expect((await call('get', '/items')).body.data.items[0].unit).toBe('Dozens');
+  expect((await call('delete', `/units/${dozen.id}`).expect(409)).body.code).toBe('NAME_IN_USE');
+
+  const stock = (await db()).collection('stock_balances');
+  await stock.insertOne({ _id: randomUUID() as never, branchId: randomUUID(), variantId: randomUUID(), productId: saved.id, onHandMilli: 2500 });
+  const whole = { name: 'Dozens', decimals: 0 };
+  expect((await call('put', `/units/${dozen.id}`, whole).expect(400)).body.errors[0].field).toBe('decimals');
+  await stock.updateOne({ productId: saved.id }, { $set: { onHandMilli: 2000 } });
+  const sales = (await db()).collection('sales');
+  await sales.insertOne({ _id: randomUUID() as never, lines: [{ productId: saved.id, quantityMilli: 1500 }] });
+  await call('put', `/units/${dozen.id}`, whole).expect(400);
+  await sales.deleteMany({});
+  await call('put', `/units/${dozen.id}`, whole).expect(200);
+
+  await stock.deleteMany({});
+  await call('delete', `/items/${saved.id}`).expect(200);
+  await call('delete', `/units/${dozen.id}`).expect(200);
+  await call('delete', `/units/${dozen.id}`).expect(404);
+  expect(await one('Dozens')).toBeUndefined();
+});
+
 it('gives uploaded pictures to one item only', async () => {
   const { call, upload, fields, db } = await shop();
   expect((await upload(Buffer.from('<svg/>')).expect(400)).body.errors[0].field).toBe('image');

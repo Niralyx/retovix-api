@@ -7,7 +7,7 @@ import { CurrentBusiness, type CurrentBusinessInfo } from '../organization/acces
 import type { Permission } from '../organization/access/permissions';
 import { IMAGE_MAX_BYTES, ItemImagesService } from './item-images.service';
 import { ItemListsService } from './item-lists.service';
-import { ITEM_LISTS, ItemDto, ItemImageView, ItemNameDto, ItemOptionsView, ItemPageView, ItemQueryDto, ItemStatusDto, ItemView, UploadedItemImageView } from './items.dto';
+import { ITEM_LISTS, ItemDto, ItemImageView, ItemNameDto, ItemOptionsView, ItemPageView, ItemQueryDto, ItemSetupView, ItemStatusDto, ItemView, UnitDto, UploadedItemImageView } from './items.dto';
 import { ItemsService } from './items.service';
 
 const see: Permission[] = ['item.view'];
@@ -77,6 +77,40 @@ export class ItemsController {
   @Endpoint({ summary: 'Delete a category, brand or manufacturer', message: 'Deleted.', data: ItemOptionsView, business: manage, errors: ['NAME_IN_USE'], description: 'Answers with all lists.' })
   removeName(@CurrentBusiness() { db }: CurrentBusinessInfo, @Param('list') list: string, @Param('id') id: string) {
     return this.lists.remove(db, list, id);
+  }
+
+  @Get('item-setup')
+  @Endpoint({ summary: 'The same lists, with how many items use each name', message: 'Lists loaded.', data: ItemSetupView, business: manage })
+  setup(@CurrentBusiness() { db }: CurrentBusinessInfo) {
+    return this.lists.setup(db);
+  }
+
+  @Put('item-lists/:list/:id')
+  @ApiParam({ name: 'list', enum: ITEM_LISTS })
+  @Endpoint({ summary: 'Rename a category, brand or manufacturer', message: 'Saved.', data: ItemSetupView, business: manage, errors: ['VALIDATION_FAILED'], description: 'All its items show the new name.' })
+  renameName(@CurrentBusiness() { db }: CurrentBusinessInfo, @Param('list') list: string, @Param('id') id: string, @Body() { name }: ItemNameDto) {
+    return this.lists.rename(db, list, id, name);
+  }
+
+  @Post('units')
+  @Endpoint({ summary: 'Add a unit', status: 201, message: 'Added.', data: ItemSetupView, business: manage, errors: ['VALIDATION_FAILED'] })
+  addUnit(@CurrentBusiness() { db }: CurrentBusinessInfo, @Body() body: UnitDto) {
+    return this.lists.addUnit(db, body);
+  }
+
+  @Put('units/:id')
+  @Endpoint({
+    summary: 'Change a unit', message: 'Saved.', data: ItemSetupView, business: manage, errors: ['VALIDATION_FAILED'],
+    description: 'Bills that exist keep the old name. It cannot change to whole numbers while stock or bills have parts of it.',
+  })
+  changeUnit(@CurrentBusiness() { db }: CurrentBusinessInfo, @Param('id') id: string, @Body() body: UnitDto) {
+    return this.lists.changeUnit(db, id, body);
+  }
+
+  @Delete('units/:id')
+  @Endpoint({ summary: 'Delete a unit', message: 'Deleted.', data: ItemSetupView, business: manage, errors: ['NAME_IN_USE'] })
+  removeUnit(@CurrentBusiness() { db }: CurrentBusinessInfo, @Param('id') id: string) {
+    return this.lists.removeUnit(db, id);
   }
 
   @Post('item-images')
