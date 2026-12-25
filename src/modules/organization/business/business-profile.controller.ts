@@ -2,10 +2,11 @@ import { Body, Controller, Delete, Get, Param, Patch, Put, UploadedFile, UseInte
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Endpoint } from '../../../common/http/endpoint';
+import type { UploadedPicture } from '../../../common/utils/picture';
 import { CurrentUser, type CurrentUserInfo } from '../auth/current-user.decorator';
 import { BusinessProfileView, UpdateBusinessProfileDto } from './business-profile.dto';
 import { BusinessProfileService } from './business-profile.service';
-import { LOGO_MAX_BYTES, type UploadedLogo } from './logo-file';
+import { LOGO_MAX_BYTES } from './logo-file';
 
 @ApiTags('4. Organization: business settings')
 @Controller('organizations/:id/business-profile')
@@ -39,7 +40,7 @@ export class BusinessProfileController {
     summary: 'Upload the logo', message: 'Logo saved.', data: BusinessProfileView, description: 'PNG, JPEG or WebP, at most 1 MB. Replaces the old one.',
     errors: ['VALIDATION_FAILED', 'TOO_LARGE', 'NOT_FOUND', 'ORGANIZATION_NOT_READY', 'ORGANIZATION_SUSPENDED'],
   })
-  saveLogo(@CurrentUser() user: CurrentUserInfo, @Param('id') id: string, @UploadedFile() file: UploadedLogo | undefined) {
+  saveLogo(@CurrentUser() user: CurrentUserInfo, @Param('id') id: string, @UploadedFile() file: UploadedPicture | undefined) {
     return this.profiles.saveLogo(user.id, id, file);
   }
 

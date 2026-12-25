@@ -1,11 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { ITEM_MODELS } from '../modules/items/items.schemas';
 import { BaseRecord, collection } from './base.schema';
 
 /**
  * Collections inside each tenant's own database. They need no tenantId: the database is the boundary.
- * Only what business setup fills. Catalogue, stock and sales add theirs with their modules.
+ * Here is what business setup fills. Items, stock and sales add theirs from their modules.
+ * Raise the version when a collection or an index is added: older databases get it when they are opened.
  */
-export const TENANT_SCHEMA_VERSION = 1;
+export const TENANT_SCHEMA_VERSION = 2;
 
 @Schema(collection('tenant_meta'))
 export class TenantMeta extends BaseRecord {
@@ -145,4 +147,5 @@ const define = <T>(type: new () => T, unique?: string) => {
 export const TENANT_MODELS = [
   define(TenantMeta), define(Settings), define(Logo), define(Branch, 'code'), define(Role, 'code'),
   define(Staff, 'userId'), define(Unit, 'code'), define(TaxRate, 'code'),
+  ...ITEM_MODELS,
 ];

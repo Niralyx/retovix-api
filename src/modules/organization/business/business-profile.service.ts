@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { AppError } from '../../../common/errors/app-error';
+import type { UploadedPicture } from '../../../common/utils/picture';
 import { type TenantDatabase, TenantDatabases } from '../../../database/tenant-databases.service';
 import { Logo, Settings } from '../../../database/tenant.schemas';
 import { OrganizationAccessService } from '../access/organization-access.service';
@@ -10,7 +11,7 @@ import { User } from '../account/organization-user.schema';
 import { saveStep, updateFirstBranch } from '../onboarding/setup-progress';
 import type { BusinessProfileView, UpdateBusinessProfileDto } from './business-profile.dto';
 import { findBusinessType } from './business-types';
-import { readLogo, type UploadedLogo } from './logo-file';
+import { readLogo } from './logo-file';
 
 /** The step of the first setup that this form is. */
 const SETUP_STEP = 'store';
@@ -58,7 +59,7 @@ export class BusinessProfileService {
     return this.toView(saved.tenant, db);
   }
 
-  async saveLogo(userId: string, tenantId: string, file: UploadedLogo | undefined) {
+  async saveLogo(userId: string, tenantId: string, file: UploadedPicture | undefined) {
     const { tenant, db } = await this.open(userId, tenantId);
     await db.model(Logo).updateOne({ _id: tenantId }, { $set: readLogo(file) }, { upsert: true });
     return this.toView(tenant, db);

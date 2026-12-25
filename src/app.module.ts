@@ -6,6 +6,7 @@ import { ResponseInterceptor } from './common/http/response.interceptor';
 import type { Env } from './config/env';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './modules/health/health.module';
+import { ItemsModule } from './modules/items/items.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { MailModule } from './modules/mail/mail.module';
 import { BusinessGuard } from './modules/organization/access/business.guard';
@@ -21,7 +22,7 @@ export class AppModule {
         DatabaseModule.forRoot(env), JobsModule, MailModule,
         // Counted per API process. Move to a shared store before running more than one.
         ThrottlerModule.forRoot([{ ttl: 60_000, limit: env.rateLimit }]),
-        OrganizationModule, HealthModule,
+        OrganizationModule, ItemsModule, HealthModule,
       ],
       providers: [
         // In this order: first the limit, then sign-in, then the open business.

@@ -36,6 +36,8 @@ export const ERRORS = {
   ORGANIZATION_SUSPENDED: { status: 403, message: 'This business is suspended. Contact support.' },
   // Taxes
   DEFAULT_TAX_IN_USE: { status: 409, message: 'This is the default tax. Choose another default tax first.' },
+  // Items
+  NAME_IN_USE: { status: 409, message: 'Items use this. Change those items first.' },
   // Plan and billing
   PAYMENT_REQUIRED: { status: 402, message: 'The free trial has ended. Contact us to continue with a paid plan.' },
 } as const;
