@@ -12,7 +12,7 @@ export function setupApp(app: NestExpressApplication, env: Env) {
   app.set('trust proxy', env.trustProxy);
   app.use(requestContext);
   app.use(helmet());
-  app.enableCors({ origin: [...env.shopOrigins, env.adminOrigin], credentials: true, exposedHeaders: ['X-Request-Id', 'Retry-After'], maxAge: 600 });
+  app.enableCors({ origin: [...env.shopOrigins, ...env.adminOrigins], credentials: true, exposedHeaders: ['X-Request-Id', 'Retry-After'], maxAge: 600 });
   app.use(cookieParser());
   app.setGlobalPrefix('v1', { exclude: ['health/live', 'health/ready'] });
   app.useGlobalPipes(validation());

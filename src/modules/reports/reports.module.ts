@@ -3,5 +3,5 @@ import { OrganizationAccessModule } from '../organization/access/organization-ac
 import { ReportsController } from './reports.controller';
 import { ReportsService } from './reports.service';
 
-@Module({ imports: [OrganizationAccessModule], controllers: [ReportsController], providers: [ReportsService] })
+@Module({ imports: [OrganizationAccessModule], controllers: [ReportsController], providers: [ReportsService], exports: [ReportsService] })
 export class ReportsModule {}

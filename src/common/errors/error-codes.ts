@@ -28,6 +28,8 @@ export const ERRORS = {
   ACCOUNT_LOCKED: { status: 429, message: 'Too many failed attempts. Try again in a few minutes or set a new password.' },
   LINK_INVALID: { status: 400, message: 'This link is old or already used. Ask for a new one.' },
   WRONG_PASSWORD: { status: 400, message: 'Your current password is not correct.' },
+  SIGN_IN_LOCKED: { status: 429, message: 'Too many failed attempts. Wait 15 minutes and try again.' },
+  SIGN_IN_EXPIRED: { status: 400, message: 'This sign-in took too long or had too many wrong codes. Start again.' },
   // Businesses
   IDEMPOTENCY_KEY_REQUIRED: { status: 400, message: 'Send an Idempotency-Key header of 8 to 100 characters.' },
   NO_BUSINESS_OPEN: { status: 409, message: 'Open a business first.' },
@@ -64,6 +66,7 @@ export const ERRORS = {
   // Imports
   IMPORT_UNDO_NOT_POSSIBLE: { status: 409, message: 'This import cannot be undone. That is possible for 7 days, once it has ended.' },
   // Plan and billing
+  PLAN_IS_PAID: { status: 409, message: 'This plan is paid. Contact us to change it.' },
   PAYMENT_REQUIRED: { status: 402, message: 'The free trial has ended. Contact us to continue with a paid plan.' },
 } as const;
 

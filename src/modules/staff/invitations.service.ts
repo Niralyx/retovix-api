@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { Connection, Model } from 'mongoose';
+import type { Device } from '../../common/auth/rotating-session';
 import { AppError, type FieldError } from '../../common/errors/app-error';
 import { sha256 } from '../../common/utils/crypto';
 import { newId } from '../../common/utils/uuid';
@@ -12,7 +13,7 @@ import { toUserView } from '../organization/account/organization-account.service
 import { User } from '../organization/account/organization-user.schema';
 import { OrganizationLoginService } from '../organization/auth/organization-login.service';
 import { assertStrongPassword, hashPassword } from '../organization/auth/organization-password';
-import { type Device, OrganizationSessionService } from '../organization/auth/organization-session.service';
+import { OrganizationSessionService } from '../organization/auth/organization-session.service';
 import type { AcceptInvitationDto, InvitationView } from './staff.dto';
 import { Invitation } from './staff.schemas';
 

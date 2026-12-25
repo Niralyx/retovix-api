@@ -10,6 +10,9 @@ import { Payment, PAYMENT_METHODS, type PaymentMethod, Sale, SaleReturn } from '
 import { today } from '../stock/stock-items.service';
 import type { ItemReportQueryDto, ItemReportView, ReportOptionsView, ReportQueryDto, SalesReportView, TaxReportView } from './reports.dto';
 
+/** The owner console asks too, without being a member. */
+export type ReportBusiness = Pick<CurrentBusinessInfo, 'db' | 'branchIds'> & { tenant: { _id: string } };
+
 const DAY = 86_400_000;
 const MOST_DAYS = 366;
 const MOST_ITEMS = 500;
@@ -22,12 +25,12 @@ interface TaxSum { _id: TaxGroup; quantityMilli: number; taxableMinor: number; t
 /** Bills count on the day they were made, returns on the day the goods came back. Cancelled bills do not count. */
 @Injectable()
 export class ReportsService {
-  async options(business: CurrentBusinessInfo): Promise<ReportOptionsView> {
+  async options(business: ReportBusiness): Promise<ReportOptionsView> {
     const [branches, { timezone }] = await Promise.all([business.db.model(Branch).find().sort({ createdAt: 1, _id: 1 }).lean(), this.settings(business)]);
     return { stores: branches.filter(({ _id }) => mayUseBranch(business, _id)).map(({ _id, name }) => ({ id: _id, name })), today: today(timezone) };
   }
 
-  async sales(business: CurrentBusinessInfo, query: ReportQueryDto): Promise<SalesReportView> {
+  async sales(business: ReportBusiness, query: ReportQueryDto): Promise<SalesReportView> {
     const { currency, timezone } = await this.settings(business);
     const money = moneyOf(currency);
     const [{ sold, back }, payments] = await Promise.all([
@@ -49,7 +52,7 @@ export class ReportsService {
     };
   }
 
-  async items(business: CurrentBusinessInfo, query: ItemReportQueryDto): Promise<ItemReportView> {
+  async items(business: ReportBusiness, query: ItemReportQueryDto): Promise<ItemReportView> {
     const money = moneyOf((await this.settings(business)).currency);
     const { sold, back } = await this.onBoth<ItemSum>(business, query, (moment) => [
       { $sort: { [moment]: 1 } }, { $unwind: '$lines' },
@@ -65,7 +68,7 @@ export class ReportsService {
     return { total: best.length, items: best.slice(0, MOST_ITEMS).map(({ _id, name, sku, unit, quantityMilli, totalMinor }) => ({ variantId: _id, name, sku, unit, quantity: quantityMilli / 1000, amount: money(totalMinor) })) };
   }
 
-  async tax(business: CurrentBusinessInfo, query: ReportQueryDto): Promise<TaxReportView> {
+  async tax(business: ReportBusiness, query: ReportQueryDto): Promise<TaxReportView> {
     const money = moneyOf((await this.settings(business)).currency);
     const [days, { sold, back }] = await Promise.all([
       this.byDay(business, query),
@@ -91,13 +94,13 @@ export class ReportsService {
     };
   }
 
-  private byDay(business: CurrentBusinessInfo, query: ReportQueryDto) {
+  private byDay(business: ReportBusiness, query: ReportQueryDto) {
     return this.onBoth<DaySum>(business, query, () => [
       { $group: { _id: '$date', count: { $sum: 1 }, totalMinor: { $sum: '$totalMinor' }, taxMinor: { $sum: '$taxMinor' }, roundingMinor: { $sum: { $ifNull: ['$roundingMinor', 0] } } } },
     ]);
   }
 
-  private async byMethod(business: CurrentBusinessInfo, query: ReportQueryDto, timezone: string) {
+  private async byMethod(business: ReportBusiness, query: ReportQueryDto, timezone: string) {
     return business.db.model(Payment).aggregate<{ _id: PaymentMethod; receivedMinor: number; refundedMinor: number }>([
       { $match: { ...stores(business, query), receivedAt: around(query), cancelled: { $ne: true } } },
       { $match: { $expr: { $let: { vars: { day: { $dateToString: { date: '$receivedAt', format: '%Y-%m-%d', timezone } } }, in: { $and: [{ $gte: ['$$day', query.from] }, { $lte: ['$$day', query.to] }] } } } } },
@@ -106,7 +109,7 @@ export class ReportsService {
   }
 
   /** The same question about the bills and about the returns. */
-  private async onBoth<T>(business: CurrentBusinessInfo, query: ReportQueryDto, steps: (moment: string) => PipelineStage[]) {
+  private async onBoth<T>(business: ReportBusiness, query: ReportQueryDto, steps: (moment: string) => PipelineStage[]) {
     const where = { ...stores(business, query), date: { $gte: query.from, $lte: query.to } };
     const [sold, back] = await Promise.all([
       business.db.model(Sale).aggregate<T>([{ $match: { ...where, soldAt: around(query), cancelled: null } }, ...steps('soldAt')]),
@@ -115,12 +118,12 @@ export class ReportsService {
     return { sold, back };
   }
 
-  private settings({ tenant, db }: CurrentBusinessInfo) {
+  private settings({ tenant, db }: ReportBusiness) {
     return db.model(Settings).findById(tenant._id).orFail().lean();
   }
 }
 
-function stores(business: CurrentBusinessInfo, { branchId }: ReportQueryDto) {
+function stores(business: ReportBusiness, { branchId }: ReportQueryDto) {
   if (!branchId) return inBranches(business);
   requireBranch(business, branchId);
   return { branchId };

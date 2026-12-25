@@ -9,6 +9,7 @@ import { Subscription } from './organization-subscription.schema';
 import { type BillingCycle, CURRENCY, type Plan, PLANS, priceOf, TRIAL_DAYS } from './plans';
 
 const DAY = 86_400_000;
+const LONGEST_TRIAL_DAYS = 366;
 
 /** Plans and trials. No money is collected yet: a payment provider comes with subscription billing (docs/12, M9). */
 @Injectable()
@@ -36,12 +37,25 @@ export class OrganizationBillingService {
   async change(userId: string, tenantId: string, { plan, billing }: ChangePlanDto): Promise<SubscriptionView> {
     const tenant = await this.access.requireOwner(userId, tenantId);
     const current = await this.subscriptions.findOne({ tenantId }).orFail();
+    // Paid plans are arranged with us; changing one here would turn it back into a trial.
+    if (current.status === 'active' && current.plan !== 'free') throw new AppError('PLAN_IS_PAID');
     const state = stateFor(plan, current.trialEndsAt);
     if (state.status === 'trialing' && state.trialEndsAt < new Date()) throw new AppError('PAYMENT_REQUIRED');
     const changed = await this.subscriptions
       .findOneAndUpdate({ tenantId }, { $set: { plan, billing, ...state } }, { returnDocument: 'after' })
       .orFail();
     return toView(changed, tenant);
+  }
+
+  /** By our team, in its transaction. Answers with what was changed, in words. */
+  async set({ _id: tenantId, timezone }: Tenant, { plan, billing, status, trialEndsOn }: PlanSetting, session: ClientSession) {
+    const current = await this.subscriptions.findOne({ tenantId }, null, { session }).orFail();
+    const trial = plan !== 'free' && status === 'trialing' && trialEndsOn ? endOfDay(trialEndsOn, timezone) : null;
+    if (trial && trial < new Date()) throw AppError.onField('VALIDATION_FAILED', 'trialEndsOn', 'Choose today or a later day');
+    if (trial && trial.getTime() > Date.now() + LONGEST_TRIAL_DAYS * DAY) throw AppError.onField('VALIDATION_FAILED', 'trialEndsOn', 'Choose a day within one year');
+    const next = { plan, billing, status: trial ? ('trialing' as const) : ('active' as const), trialEndsAt: trial ?? current.trialEndsAt };
+    await this.subscriptions.updateOne({ tenantId }, { $set: next }, { session });
+    return `${inWords(current, timezone)} → ${inWords(next, timezone)}`;
   }
 
   /** For lists. */
@@ -52,6 +66,28 @@ export class OrganizationBillingService {
       return tenant ? [[s.tenantId, toView(s, tenant)] as const] : [];
     }));
   }
+}
+
+export interface PlanSetting {
+  plan: Plan;
+  billing: BillingCycle;
+  status: 'trialing' | 'active';
+  /** Last day, YYYY-MM-DD in the timezone of the shop. */
+  trialEndsOn: string | null;
+}
+
+/** The last second of a day in a timezone. */
+function endOfDay(day: string, timezone: string) {
+  const next = Date.parse(day) + DAY;
+  const local = new Date(next).toLocaleString('sv-SE', { timeZone: timezone });
+  return new Date(next - (Date.parse(`${local.replace(' ', 'T')}Z`) - next) - 1000);
+}
+
+function inWords({ plan, billing, status, trialEndsAt }: Pick<Subscription, 'plan' | 'billing' | 'status' | 'trialEndsAt'>, timezone: string) {
+  const { name } = priceOf(plan, billing, 1);
+  if (plan === 'free') return name;
+  const day = trialEndsAt?.toLocaleDateString('en-GB', { timeZone: timezone, day: 'numeric', month: 'short', year: 'numeric' });
+  return `${name} ${billing}, ${status === 'trialing' ? `trial until ${day}` : 'paid'}`;
 }
 
 /** The trial starts with the first paid plan and never starts again. */

@@ -19,7 +19,7 @@ export function testEnv(overrides: Record<string, string> = {}) {
   const secret = () => randomBytes(32).toString('base64');
   return loadEnv({
     NODE_ENV: 'test', PLATFORM_DB_URI: uri.toString(), WEB_ORIGIN: ORIGIN, ADMIN_ORIGIN: 'http://localhost:5174', SITE_ORIGIN: 'http://localhost:3600',
-    RATE_LIMIT_PER_MINUTE: '100000', JWT_USER_KEY: secret(), TOKEN_PEPPER: secret(), DATA_ENCRYPTION_KEY: secret(),
+    RATE_LIMIT_PER_MINUTE: '100000', JWT_USER_KEY: secret(), JWT_ADMIN_KEY: secret(), TOKEN_PEPPER: secret(), DATA_ENCRYPTION_KEY: secret(),
     MAIL_MODE: 'smtp', PLATFORM_SMTP_HOST: 'localhost', PLATFORM_SMTP_FROM: 'test@example.com', ...overrides,
   });
 }

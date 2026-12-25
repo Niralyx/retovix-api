@@ -7,6 +7,13 @@ import type { Vertical } from '../business/business-types';
 export const TENANT_STATUSES = ['provisioning', 'provisioning_failed', 'active', 'suspended', 'archived'] as const;
 export type TenantStatus = (typeof TENANT_STATUSES)[number];
 
+@Schema({ _id: false })
+export class TenantSuspension {
+  @Prop({ type: Date, required: true }) at: Date;
+  @Prop({ type: String, required: true }) byName: string;
+  @Prop({ type: String, required: true }) reason: string;
+}
+
 /** One customer company. In the platform database; its own data is in `dbName`. */
 @Schema(collection('tenants'))
 export class Tenant extends BaseRecord {
@@ -36,6 +43,8 @@ export class Tenant extends BaseRecord {
   @Prop({ type: Number, default: 1 }) branchesCount: number;
   @Prop({ type: Boolean, default: false }) onboardingCompleted: boolean;
   @Prop({ type: Number, default: 1 }) onboardingStep: number;
+  /** Only while the status is `suspended`. */
+  @Prop({ type: TenantSuspension, default: null }) suspension?: TenantSuspension | null;
 }
 export type TenantDocument = HydratedDocument<Tenant>;
 export const TenantSchema = SchemaFactory.createForClass(Tenant);

@@ -2,9 +2,9 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Model } from 'mongoose';
+import { type Device, newSecret, refreshToken, parseRefresh, rotate } from '../../../common/auth/rotating-session';
 import { AppError } from '../../../common/errors/app-error';
-import { randomToken, sameHash, sha256 } from '../../../common/utils/crypto';
-import { isId } from '../../../common/utils/uuid';
+import { sha256 } from '../../../common/utils/crypto';
 import { ENV, type Env } from '../../../config/env';
 import { OrganizationAccessService } from '../access/organization-access.service';
 import type { TenantView } from '../access/organization-access.dto';
@@ -14,15 +14,8 @@ const HOUR = 3_600_000;
 const REMEMBERED = 30 * 24 * HOUR;
 const NOT_REMEMBERED = 12 * HOUR;
 const ACCESS_SECONDS = 15 * 60;
-/** Two tabs may refresh with the same cookie at the same moment. */
-const TAB_GRACE = 10_000;
-const KEEP_USED = 50;
 const TOKEN = { algorithm: 'HS256', issuer: 'retovix', audience: 'shop' } as const;
 
-export interface Device {
-  ip: string;
-  userAgent: string;
-}
 export interface IssuedSession {
   accessToken: string;
   /** The business the token opens. */
@@ -43,13 +36,8 @@ export class OrganizationSessionService {
   ) {}
 
   async start(userId: string, remember: boolean, device: Device): Promise<IssuedSession> {
-    const secret = randomToken();
-    const now = Date.now();
-    const session = await this.sessions.create({
-      userId, remember, tokenHash: sha256(secret), rotatedAt: new Date(now),
-      expiresAt: new Date(now + (remember ? REMEMBERED : NOT_REMEMBERED)),
-      ip: device.ip, userAgent: device.userAgent,
-    });
+    const { secret, fields } = newSecret(device, remember ? REMEMBERED : NOT_REMEMBERED);
+    const session = await this.sessions.create({ userId, remember, ...fields });
     return this.issue(session, secret);
   }
 
@@ -62,30 +50,12 @@ export class OrganizationSessionService {
 
   /** Swaps the refresh token for a new one. */
   async refresh(token: string | undefined, tenantId?: string): Promise<IssuedSession | null> {
-    const parsed = parse(token);
-    if (!parsed) return null;
-    const oldHash = sha256(parsed.secret);
-    const active = { _id: parsed.id, revokedAt: null, expiresAt: { $gt: new Date() } };
-
-    const secret = randomToken();
-    const rotated = await this.sessions.findOneAndUpdate(
-      { ...active, tokenHash: oldHash },
-      { $set: { tokenHash: sha256(secret), rotatedAt: new Date() }, $push: { usedHashes: { $each: [oldHash], $slice: -KEEP_USED } } },
-      { returnDocument: 'after' },
-    );
-    if (rotated) return this.issue(rotated, secret, await this.stillOpen(rotated.userId, tenantId));
-
-    const session = await this.sessions.findOne(active);
-    if (!session?.usedHashes.includes(oldHash)) return null;
-    const newestUsed = session.usedHashes.at(-1) ?? '';
-    if (sameHash(newestUsed, oldHash) && Date.now() - session.rotatedAt.getTime() < TAB_GRACE) {
-      const tenant = await this.stillOpen(session.userId, tenantId);
-      return { accessToken: await this.accessToken(session.userId, session._id, tenant), tenant, refresh: null };
-    }
-    // An old token came back: it was copied, so nobody keeps this session.
-    await this.sessions.updateOne({ _id: session._id }, { $set: { revokedAt: new Date() } });
-    this.logger.warn({ event: 'refresh token reused', userId: session.userId, sessionId: session._id });
-    return null;
+    const found = await rotate(this.sessions, token, ({ _id, userId }) => this.logger.warn({ event: 'refresh token reused', userId, sessionId: _id }));
+    if (!found) return null;
+    const { session, secret } = found;
+    const tenant = await this.stillOpen(session.userId, tenantId);
+    if (secret) return this.issue(session, secret, tenant);
+    return { accessToken: await this.accessToken(session.userId, session._id, tenant), tenant, refresh: null };
   }
 
   /** Looks the session up on every request, so signing out works at once and not after 15 minutes. */
@@ -119,7 +89,7 @@ export class OrganizationSessionService {
 
   /** Logout: works from the cookie, because the access token may have expired. */
   async revokeByToken(token: string | undefined) {
-    const parsed = parse(token);
+    const parsed = parseRefresh(token);
     if (!parsed) return;
     const hash = sha256(parsed.secret);
     await this.sessions.updateOne(
@@ -151,7 +121,7 @@ export class OrganizationSessionService {
   private async issue(session: SessionDocument, secret: string, tenant: TenantView | null = null): Promise<IssuedSession> {
     return {
       accessToken: await this.accessToken(session.userId, session._id, tenant), tenant,
-      refresh: { token: `${session._id}.${secret}`, expires: session.remember ? session.expiresAt : null },
+      refresh: { token: refreshToken(session._id, secret), expires: session.remember ? session.expiresAt : null },
     };
   }
 
@@ -161,11 +131,4 @@ export class OrganizationSessionService {
       { secret: this.env.jwtUserKey, expiresIn: ACCESS_SECONDS, ...TOKEN },
     );
   }
-}
-
-function parse(token: unknown) {
-  if (typeof token !== 'string') return null;
-  const [id, secret, more] = token.split('.');
-  if (!id || !secret || more !== undefined || !isId(id)) return null;
-  return { id, secret };
 }

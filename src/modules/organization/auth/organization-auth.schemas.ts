@@ -1,20 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
+import { RotatingSession } from '../../../common/auth/rotating-session';
 import { BaseRecord, collection } from '../../../database/base.schema';
 import type { SignupChoices } from '../account/organization-user.schema';
 
 @Schema(collection('sessions'))
-export class Session extends BaseRecord {
+export class Session extends RotatingSession {
   @Prop({ type: String, required: true }) userId: string;
-  @Prop({ type: String, required: true }) tokenHash: string;
-  /** Newest last. Using one of these again means the token was copied. */
-  @Prop({ type: [String], default: [] }) usedHashes: string[];
-  @Prop({ type: Date, required: true }) rotatedAt: Date;
   @Prop({ type: Boolean, required: true }) remember: boolean;
-  @Prop({ type: Date, required: true }) expiresAt: Date;
-  @Prop({ type: Date, default: null }) revokedAt: Date | null;
-  @Prop({ type: String, default: '' }) ip: string;
-  @Prop({ type: String, default: '' }) userAgent: string;
 }
 export type SessionDocument = HydratedDocument<Session>;
 export const SessionSchema = SchemaFactory.createForClass(Session);

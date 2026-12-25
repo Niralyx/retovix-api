@@ -56,6 +56,7 @@
 | Returns and refunds with credit notes (`/tenant/sales/:id/returns`, `/tenant/returns`) | Built and tested |
 | Customers (`/tenant/customers`), on bills and credit notes | Built and tested |
 | Reports (`/tenant/reports`): sales, items, tax | Built and tested |
+| Owner console (`/admin`): sign-in with authenticator app, shops, suspend, plan and trial, sales totals, activity | Built and tested |
 | Bills on hold (`/tenant/pos/held`), cancelling (`/tenant/sales/:id/cancel`), rounding (`/tenant/billing-settings`) | Built and tested |
 | Plans, 15-day trial, plan change (`/organizations/:id/subscription`) | Built and tested; no online payment yet |
 | Swagger for every endpoint, one response shape | Built and tested |
@@ -94,11 +95,12 @@ Swagger API docs (development only): `http://localhost:3000/docs`
 
 | Script | Purpose |
 | :--- | :--- |
-| `npm run setup` | Create `.env` from `.env.example` with generated `JWT_USER_KEY`, `TOKEN_PEPPER`, `DATA_ENCRYPTION_KEY` |
+| `npm run setup` | Create `.env` with generated secrets. In an existing `.env` it only adds secrets that are missing |
 | `npm run dev:db` | Start local MongoDB replica set for development |
 | `npm run dev` | Start NestJS HTTP server in watch mode |
 | `npm run dev:worker` | Start only the worker. Needed in production (`npm run start:worker`), not while developing |
 | `npm run db:sync` | Ensure explicit MongoDB indexes (`autoIndex` is disabled) |
+| `npm run admin -- save you@example.com "Your Name"` | Account for the owner console: a new one, or a new password and authenticator app. Asks for the password. Also `remove <email>` and `list`. Needs `npm run build` |
 | `npm run typecheck` | Run `tsc --noEmit` |
 | `npm run lint` | Run ESLint across `src` and `test` |
 | `npm test` | Run Jest unit & integration test suites against replica-set MongoDB |
@@ -127,7 +129,7 @@ src/
 │   ├── jobs/        # Encrypted queue and runner; modules register their job types
 │   └── health/
 ├── app.module.ts  worker.module.ts
-└── main.ts  worker.ts  setup-app.ts  sync-indexes.ts
+└── main.ts  worker.ts  setup-app.ts  sync-indexes.ts  admin-accounts.ts
 test/                # auth, tenants, contract (Swagger + response shape), platform, unit
 ```
 

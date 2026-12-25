@@ -1,6 +1,7 @@
 import type { CookieOptions, Request, Response } from 'express';
 import type { Env } from '../../../config/env';
-import type { Device, IssuedSession } from './organization-session.service';
+import type { Device } from '../../../common/auth/rotating-session';
+import type { IssuedSession } from './organization-session.service';
 
 export const REFRESH_COOKIE = 'retovix_refresh';
 

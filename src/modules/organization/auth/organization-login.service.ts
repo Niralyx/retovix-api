@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { Connection, Model } from 'mongoose';
+import type { Device } from '../../../common/auth/rotating-session';
 import { AppError } from '../../../common/errors/app-error';
 import { randomToken, sha256 } from '../../../common/utils/crypto';
 import { ENV, type Env } from '../../../config/env';
@@ -12,7 +13,7 @@ import type { ChangePasswordDto, LoginDto, ResetPasswordDto } from './organizati
 import { LoginEvent, VerificationToken } from './organization-auth.schemas';
 import { ago, later, LIMITS, MINUTE, secondsUntil } from './organization-auth.limits';
 import { assertStrongPassword, hashPassword, passwordMatches } from './organization-password';
-import { type Device, OrganizationSessionService } from './organization-session.service';
+import { OrganizationSessionService } from './organization-session.service';
 
 @Injectable()
 export class OrganizationLoginService {

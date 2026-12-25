@@ -3,6 +3,8 @@ export type MailMessage =
   | { template: 'reset-password'; to: string; name: string; url: string }
   | { template: 'password-changed'; to: string; name: string; resetUrl: string }
   | { template: 'staff-invitation'; to: string; name: string; businessName: string; invitedBy: string; role: string; url: string }
+  | { template: 'shop-suspended'; to: string; name: string; businessName: string; reason: string }
+  | { template: 'shop-reopened'; to: string; name: string; businessName: string; url: string }
   | { template: 'workspace-ready'; to: string; name: string; businessName: string; dashboardUrl: string };
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -45,6 +47,17 @@ function content(m: MailMessage): { subject: string; lines: string[]; code?: str
         subject: `${m.businessName.replace(/\s+/g, ' ')} invites you to Retovix`,
         lines: [`${m.invitedBy} invites you to work with ${m.businessName} on Retovix, as ${m.role}.`, 'The link below works once, for 7 days. If you do not know this business, ignore this email.'],
         link: { label: 'Accept the invitation', url: m.url },
+      };
+    case 'shop-suspended':
+      return {
+        subject: `${m.businessName.replace(/\s+/g, ' ')} is suspended`,
+        lines: [`We suspended ${m.businessName} on Retovix. Nobody can bill or open it for now. Your data is kept.`, `Reason: ${m.reason}`, 'Contact us to open it again.'],
+      };
+    case 'shop-reopened':
+      return {
+        subject: `${m.businessName.replace(/\s+/g, ' ')} is open again`,
+        lines: [`${m.businessName} is open again on Retovix. You and your staff can go on working.`],
+        link: { label: 'Sign in', url: m.url },
       };
     case 'workspace-ready':
       return {

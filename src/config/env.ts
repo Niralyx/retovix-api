@@ -16,11 +16,13 @@ export interface Env {
   siteOrigin: string;
   /** Pages that may use the refresh cookie of shop users. */
   shopOrigins: string[];
-  adminOrigin: string;
+  /** Pages that may use the refresh cookie of the owner console. */
+  adminOrigins: string[];
   trustProxy: number;
   rateLimit: number;
   authRateLimit: number;
   jwtUserKey: string;
+  jwtAdminKey: string;
   tokenPepper: string;
   encryptionKey: Buffer;
   mail: { mode: 'file' | 'smtp'; smtp: SmtpSettings; from: string };
@@ -61,6 +63,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const port = whole('PORT', 3000);
   const webOrigin = origin('WEB_ORIGIN');
   const siteOrigin = origin('SITE_ORIGIN');
+  const adminOrigin = origin('ADMIN_ORIGIN');
+  const local = production ? [] : [`http://localhost:${port}`];
   const smtpPort = whole('PLATFORM_SMTP_PORT', 587);
   const smtpHost = text('PLATFORM_SMTP_HOST', mode === 'file' ? 'unused' : undefined);
 
@@ -71,12 +75,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     webOrigin,
     siteOrigin,
     // The API itself, so that signing in works from the Swagger page.
-    shopOrigins: [webOrigin, siteOrigin, ...(production ? [] : [`http://localhost:${port}`])],
-    adminOrigin: origin('ADMIN_ORIGIN'),
+    shopOrigins: [webOrigin, siteOrigin, ...local],
+    adminOrigins: [adminOrigin, ...local],
     trustProxy: whole('TRUST_PROXY', 0),
     rateLimit: whole('RATE_LIMIT_PER_MINUTE', 120),
     authRateLimit: whole('AUTH_RATE_LIMIT_PER_MINUTE', 10),
     jwtUserKey: secret('JWT_USER_KEY'),
+    jwtAdminKey: secret('JWT_ADMIN_KEY'),
     tokenPepper: secret('TOKEN_PEPPER'),
     encryptionKey: Buffer.from(secret('DATA_ENCRYPTION_KEY'), 'base64'),
     mail: {
@@ -93,6 +98,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     },
   };
   if (env.encryptionKey.length !== 32 && source.DATA_ENCRYPTION_KEY) problems.push('DATA_ENCRYPTION_KEY must be exactly 32 bytes');
+  if (env.jwtAdminKey && env.jwtAdminKey === env.jwtUserKey) problems.push('JWT_ADMIN_KEY must not be the same as JWT_USER_KEY');
   if (problems.length) throw new Error(`Invalid settings:\n- ${[...new Set(problems)].join('\n- ')}`);
   return env;
 }

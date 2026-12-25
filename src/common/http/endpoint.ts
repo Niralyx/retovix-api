@@ -7,6 +7,8 @@ import { ErrorResponse, SuccessResponse } from './api-response';
 
 export const PUBLIC = 'endpoint:public';
 export const CHECK_ORIGIN = 'endpoint:check-origin';
+/** For our own team; AdminGuard decides. */
+export const ADMIN = 'endpoint:admin';
 export const MESSAGE = 'endpoint:message';
 export const BUSINESS_PERMISSIONS = 'endpoint:business-permissions';
 
@@ -24,8 +26,10 @@ export interface EndpointOptions {
   public?: boolean;
   /** Works on the open business, for members with one of these permissions. See BusinessGuard. */
   business?: Permission[];
-  /** Sets or reads the refresh cookie: only our own pages may call it. */
-  cookie?: 'sets' | 'reads';
+  /** For the owner console only. A token of a shop does not work here. */
+  admin?: boolean;
+  /** Sets or reads the refresh cookie, or belongs to signing in: only our own pages may call it. */
+  cookie?: 'sets' | 'reads' | 'checks';
   /** Lower limit per minute, for endpoints that check a secret or send an email. */
   strict?: boolean;
 }
@@ -46,6 +50,7 @@ export function Endpoint(options: EndpointOptions) {
     HttpCode(status),
     SetMetadata(MESSAGE, message),
     SetMetadata(PUBLIC, Boolean(options.public)),
+    SetMetadata(ADMIN, Boolean(options.admin)),
     SetMetadata(CHECK_ORIGIN, Boolean(cookie)),
     SetMetadata(BUSINESS_PERMISSIONS, business),
     ...(strict ? [Throttle({ default: { ttl: 60_000, limit: () => Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE || 10) } })] : []),
