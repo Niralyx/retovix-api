@@ -64,6 +64,11 @@ export class JobsService {
     );
   }
 
+  /** Behind the jobs that are waiting now. It got on, so its attempts start again. */
+  async again(job: JobDocument) {
+    await this.jobs.updateOne({ _id: job._id, leaseId: job.leaseId }, { $set: { status: 'queued', runAt: new Date(), attempts: 0, lastError: null } });
+  }
+
   async failed(job: JobDocument, reason: string, permanent = false) {
     const delay = RETRY_DELAYS[job.attempts - 1];
     const next = delay === undefined ? null : new Date(Date.now() + delay);

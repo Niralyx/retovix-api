@@ -49,9 +49,10 @@
 | Opening a business (`/organization/auth/select-tenant`) and the 8-step shop setup (`/tenant/onboarding`) | Built and tested; stock and invitations are kept as drafts |
 | Business profile with logo (`/organizations/:id/business-profile`), GST settings and tax rates (`/tenant/gst-settings`, `/tenant/tax-rates`) | Built and tested |
 | Items with variants, pictures, categories, brands and manufacturers (`/tenant/items`, `/tenant/item-options`, `/tenant/item-lists`, `/tenant/item-images`) | Built and tested |
+| Import for every module with check, progress, history and undo (`/tenant/imports`); items use it | Built and tested |
 | Plans, 15-day trial, plan change (`/organizations/:id/subscription`) | Built and tested; no online payment yet |
 | Swagger for every endpoint, one response shape | Built and tested |
-| Not built yet | Roles and permissions, invitations, tenant SMTP, admin console, import, stock, POS |
+| Not built yet | Roles and permissions, invitations, tenant SMTP, admin console, stock, POS |
 
 ---
 

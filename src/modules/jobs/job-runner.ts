@@ -3,6 +3,8 @@ import type { JobDocument } from './job.schema';
 import { JobsService } from './jobs.service';
 
 const IDLE_WAIT = 1000;
+/** Answer of a handler that has more to do. Other waiting jobs run first. */
+export const CONTINUE = Symbol('continue');
 
 export interface JobHandler<T> {
   /** May run more than once for one job, so it must be safe to repeat. */
@@ -52,9 +54,9 @@ export class JobRunner implements BeforeApplicationShutdown {
     try {
       const handler = this.handlers.get(job.type);
       if (!handler) throw new Error(`No handler for job type ${job.type}`);
-      await handler.run(this.jobs.payload(job));
-      await this.jobs.done(job);
-      this.logger.log({ ...about, result: 'done' });
+      const more = (await handler.run(this.jobs.payload(job))) === CONTINUE;
+      await (more ? this.jobs.again(job) : this.jobs.done(job));
+      if (!more) this.logger.log({ ...about, result: 'done' });
     } catch (error) {
       const reason = describe(error);
       const retry = await this.jobs.failed(job, reason);

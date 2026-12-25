@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import type { Env } from './config/env';
 import { DatabaseModule } from './database/database.module';
+import { ItemsModule } from './modules/items/items.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { MailModule } from './modules/mail/mail.module';
 import { OrganizationModule } from './modules/organization/organization.module';
@@ -9,6 +10,6 @@ import { OrganizationModule } from './modules/organization/organization.module';
 @Module({})
 export class WorkerModule {
   static forRoot(env: Env): DynamicModule {
-    return { module: WorkerModule, imports: [DatabaseModule.forRoot(env), JobsModule, MailModule, OrganizationModule] };
+    return { module: WorkerModule, imports: [DatabaseModule.forRoot(env), JobsModule, MailModule, OrganizationModule, ItemsModule] };
   }
 }

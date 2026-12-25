@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
 import { TenantDatabases } from '../src/database/tenant-databases.service';
+import { TENANT_SCHEMA_VERSION } from '../src/database/tenant.schemas';
 import { startApp, type TestApp } from './app';
+import { openShop } from './shop';
 
 let t: TestApp;
-let count = 0;
 beforeAll(async () => { t = await startApp(); });
 afterAll(() => t.stop());
 
@@ -24,21 +24,11 @@ const shirt = (changes: Record<string, unknown> = {}) => item({
 });
 
 async function shop(currency = 'INR') {
-  const { token } = await t.createUser(`item${++count}@example.com`);
-  const auth = (value: string) => ({ Authorization: `Bearer ${value}` });
-  const { body } = await t.post('/organizations', {
-    vertical: 'retail', businessName: 'Siva Mart', phone: '+919840112233', businessType: 'grocery', country: 'IN', state: 'Tamil Nadu',
-    timezone: 'Asia/Kolkata', currency, inventoryStartDate: '2026-04-01',
-  }, { ...auth(token), 'Idempotency-Key': randomUUID() }).expect(202);
-  await t.emails();
-  const id = body.data.tenantId as string;
-  const opened = (await t.post('/organization/auth/select-tenant', { tenantId: id }, auth(token)).expect(200)).body.data.accessToken as string;
-  const call = (method: 'get' | 'post' | 'put' | 'patch' | 'delete', path: string, data?: object) => request(t.app.getHttpServer())[method](`/v1/tenant${path}`).set(auth(opened)).send(data);
+  const { id, call, form, db } = await openShop(t, { currency });
   const upload = (image: Buffer, thumbnail?: Buffer) => {
-    const sent = request(t.app.getHttpServer()).post('/v1/tenant/item-images').set(auth(opened)).attach('image', image, 'a.png');
+    const sent = form('/item-images').attach('image', image, 'a.png');
     return thumbnail ? sent.attach('thumbnail', thumbnail, 'b.png') : sent;
   };
-  const db = async () => t.connection.useDb((await t.connection.collection<{ _id: string; dbName: string }>('tenants').findOne({ _id: id }))?.dbName ?? '');
   const fields = async (data: object) => ((await call('post', '/items', data).expect(400)).body.errors as { field: string }[]).map(({ field }) => field);
   return { id, call, upload, db, fields };
 }
@@ -72,7 +62,7 @@ it('saves variants, and they keep their id when the item changes', async () => {
   const { call } = await shop();
   const { data } = (await call('post', '/items', shirt()).expect(201)).body;
   // In the order of the attributes.
-  expect(data.variants).toEqual([{ id: expect.any(String), options: ['Red', 'S'], sku: 'TS-S', sellingPrice: null, costPrice: 80 }, { id: expect.any(String), options: ['Red', 'M'], sku: 'TS-M', sellingPrice: 150, costPrice: null }]);
+  expect(data.variants).toMatchObject([{ id: expect.any(String), options: ['Red', 'S'], sku: 'TS-S', sellingPrice: null, costPrice: 80 }, { id: expect.any(String), options: ['Red', 'M'], sku: 'TS-M', sellingPrice: 150, costPrice: null }]);
   expect((await call('get', '/items')).body.data.items[0]).toMatchObject({ name: 'T-Shirt', sku: '', variantsCount: 2, sellingPrice: 120.5, costPrice: 80, unit: 'Piece', category: 'clothing' });
   // The two SKUs change places, and there is a new size.
   const next = shirt({
@@ -180,5 +170,5 @@ it('adds the new collections and indexes to an older shop database', async () =>
   t.app.get(TenantDatabases)['checked'].clear();
   await call('post', '/items', item({ sku: 'A' })).expect(201);
   expect((await old.collection('product_variants').indexes()).map(({ name }) => name)).toContain('skuKey_1');
-  expect(await old.collection('tenant_meta').findOne()).toMatchObject({ schemaVersion: 2 });
+  expect(await old.collection('tenant_meta').findOne()).toMatchObject({ schemaVersion: TENANT_SCHEMA_VERSION });
 });

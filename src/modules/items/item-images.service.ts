@@ -53,7 +53,7 @@ export class ItemImagesService {
     if (matchedCount !== images.length) throw AppError.onField('VALIDATION_FAILED', 'images', 'A picture is no longer there. Remove it and add it again.');
   }
 
-  remove(db: TenantDatabase, productId: string, session: ClientSession) {
-    return db.model(ProductImage).deleteMany({ productId }, { session });
+  remove(db: TenantDatabase, productIds: string[], session: ClientSession) {
+    return db.model(ProductImage).deleteMany({ productId: { $in: productIds } }, { session });
   }
 }

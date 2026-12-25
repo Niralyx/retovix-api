@@ -38,6 +38,8 @@ export const ERRORS = {
   DEFAULT_TAX_IN_USE: { status: 409, message: 'This is the default tax. Choose another default tax first.' },
   // Items
   NAME_IN_USE: { status: 409, message: 'Items use this. Change those items first.' },
+  // Imports
+  IMPORT_UNDO_NOT_POSSIBLE: { status: 409, message: 'This import cannot be undone. That is possible for 7 days, once it has ended.' },
   // Plan and billing
   PAYMENT_REQUIRED: { status: 402, message: 'The free trial has ended. Contact us to continue with a paid plan.' },
 } as const;

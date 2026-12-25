@@ -1,5 +1,6 @@
 import { ValidationPipe, type ValidationError } from '@nestjs/common';
-import { Transform } from 'class-transformer';
+import { plainToInstance, Transform } from 'class-transformer';
+import { validate } from 'class-validator';
 import { AppError, type FieldError } from '../errors/app-error';
 
 function flatten(errors: ValidationError[], prefix = ''): FieldError[] {
@@ -9,13 +10,23 @@ function flatten(errors: ValidationError[], prefix = ''): FieldError[] {
   ]);
 }
 
+const rules = { whitelist: true, forbidNonWhitelisted: true };
+
 export const validation = () =>
   new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
+    ...rules,
     transform: true,
     exceptionFactory: (errors) => new AppError('VALIDATION_FAILED', { errors: flatten(errors) }),
   });
+
+/** The same checks for data that did not come as the body of a request. */
+export async function checkDto<T extends object>(type: new () => T, value: unknown): Promise<T> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new AppError('VALIDATION_FAILED');
+  const dto = plainToInstance(type, value);
+  const errors = await validate(dto, rules);
+  if (errors.length) throw new AppError('VALIDATION_FAILED', { errors: flatten(errors) });
+  return dto;
+}
 
 const onText = (change: (text: string) => unknown) =>
   Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? change(value.trim()) : value));

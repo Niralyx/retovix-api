@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import type { ClientSession, Model } from 'mongoose';
 import { AppError, type FieldError } from '../../common/errors/app-error';
 import { currencyDigits, fitsCurrency, fromMinor, toMinor } from '../../common/utils/money';
 import { newId } from '../../common/utils/uuid';
@@ -18,6 +18,13 @@ import { Product, ProductVariant } from './items.schemas';
 const SETUP_STEP = 'items';
 type Business = Pick<CurrentBusinessInfo, 'tenant' | 'db'>;
 type VariantInput = Pick<ProductVariant, 'options' | 'sku' | 'ean' | 'upc' | 'isbn' | 'mpn' | 'sellingMinor' | 'costMinor'>;
+
+interface SaveOptions {
+  /** Without it an item stays as it is, and a new one is active. */
+  active?: boolean | undefined;
+  /** Runs in the same transaction, with the saved variants. */
+  alongside?: (variants: { id: string; options: string[] }[], session: ClientSession) => Promise<void>;
+}
 
 /** Items of a shop, in its own database. */
 @Injectable()
@@ -72,7 +79,7 @@ export class ItemsService {
     return {
       id, name, kind, active, description, images, attributes,
       category: category.get(product.categoryId) ?? null, brand: brand.get(product.brandId) ?? null, manufacturer: manufacturer.get(product.manufacturerId) ?? null, unit: product.unitCode || null,
-      variants: attributes.length ? variants.sort((a, b) => place(a) - place(b)).map((v) => ({ id: v._id, options: v.options, sku: v.sku, sellingPrice: money(v.sellingMinor), costPrice: money(v.costMinor) })) : [],
+      variants: attributes.length ? variants.sort((a, b) => place(a) - place(b)).map((v) => ({ id: v._id, options: v.options, sku: v.sku, sellingPrice: money(v.sellingMinor), costPrice: money(v.costMinor), identifiers: { ean: v.ean, upc: v.upc, isbn: v.isbn, mpn: v.mpn } })) : [],
       sku: attributes.length ? '' : (single?.sku ?? ''),
       identifiers: attributes.length || !single ? { ean: '', upc: '', isbn: '', mpn: '' } : { ean: single.ean, upc: single.upc, isbn: single.isbn, mpn: single.mpn },
       forSale, sellingPrice: money(product.sellingMinor), mrp: money(product.mrpMinor), salesAccount, salesDescription, taxRateId: product.taxRateId || null, hsnCode,
@@ -106,12 +113,13 @@ export class ItemsService {
     await db.transaction(async (session) => {
       await db.model(Product).deleteOne({ _id: id }, { session });
       await db.model(ProductVariant).deleteMany({ productId: id }, { session });
-      await this.images.remove(db, id, session);
+      await this.images.remove(db, [id], session);
     });
     return null;
   }
 
-  private async save(business: Business, id: string, input: ItemDto, old: Product | null) {
+  /** Checks and saves a new item, or an `old` one. Throws an AppError with the fields that are wrong. */
+  async save(business: Business, id: string, input: ItemDto, old: Product | null, { active, alongside }: SaveOptions = {}) {
     const { db } = business;
     const digits = await this.digits(business);
     const goods = input.kind === 'goods';
@@ -121,9 +129,16 @@ export class ItemsService {
     const errors = [...rules(input, attributes), ...(await this.taxProblem(db, input, old)), ...prices(input, digits)];
     if (errors.length) throw new AppError('VALIDATION_FAILED', { errors });
     const minor = (amount: number | null, used: boolean) => (used && amount !== null ? toMinor(amount, digits) : null);
+    const saved = old ? await db.model(ProductVariant).find({ productId: id }).lean() : [];
+    const numbers = (options: string[], given: ItemDto['identifiers'] | undefined) => {
+      const { ean = '', upc = '', isbn = '', mpn = '' } = given ?? saved.find((variant) => optionsKey(variant.options) === optionsKey(options)) ?? {};
+      return { ean, upc, isbn: isbn.toUpperCase(), mpn };
+    };
     const variants: VariantInput[] = attributes.length
-      ? input.variants.map(({ options, sku, sellingPrice, costPrice }) => ({ options, sku, ean: '', upc: '', isbn: '', mpn: '', sellingMinor: minor(sellingPrice, forSale), costMinor: minor(costPrice, forPurchase) }))
-      : [{ options: [], sku: input.sku, ...input.identifiers, isbn: input.identifiers.isbn.toUpperCase(), sellingMinor: null, costMinor: null }];
+      ? input.variants.map(({ options, sku, sellingPrice, costPrice, identifiers }) => ({ options, sku, ...numbers(options, identifiers), sellingMinor: minor(sellingPrice, forSale), costMinor: minor(costPrice, forPurchase) }))
+      : [{ options: [], sku: input.sku, ...numbers([], input.identifiers), sellingMinor: null, costMinor: null }];
+    const repeated = repeatedText(variants.flatMap(codes));
+    if (repeated) throw AppError.onField('VALIDATION_FAILED', 'variants', `Two variants have the barcode ${repeated}`);
     await this.requireFreeCodes(db, id, variants);
 
     const [categoryId, brandId, manufacturerId, unitCode] = await Promise.all([
@@ -137,6 +152,7 @@ export class ItemsService {
       forPurchase, costMinor: minor(input.costPrice, forPurchase), purchaseAccount: input.purchaseAccount, purchaseDescription: input.purchaseDescription,
       tracked, inventoryAccount: tracked ? input.inventoryAccount : '', valuation: input.valuation,
       reorderMilli: tracked && input.reorderPoint !== null ? Math.round(input.reorderPoint * 1000) : null, returnable: input.returnable, size: input.size,
+      ...(active !== undefined && { active }),
     };
     try {
       await db.transaction(async (session) => {
@@ -145,7 +161,7 @@ export class ItemsService {
         // A variant keeps its id as long as its options stay: stock and sales will refer to it.
         const before = await model.find({ productId: id }, { options: 1, createdAt: 1 }, { session }).lean();
         await model.deleteMany({ productId: id }, { session });
-        await model.insertMany(variants.map((variant) => {
+        const inserted = await model.insertMany(variants.map((variant) => {
           const same = before.find(({ options }) => optionsKey(options) === optionsKey(variant.options));
           const barcodes = codes(variant);
           return {
@@ -154,6 +170,7 @@ export class ItemsService {
           };
         }), { session });
         await this.images.attach(db, id, input.images, session);
+        await alongside?.(inserted.map(({ _id, options }) => ({ id: _id, options })), session);
       });
     } catch (error) {
       // Someone saved the same code a moment ago: say which one.
@@ -171,9 +188,12 @@ export class ItemsService {
     const errors: FieldError[] = [];
     const sku = taken.find(({ skuKey }) => skuKey && skus.includes(skuKey))?.sku;
     if (sku) errors.push({ field: single ? 'sku' : 'variants', message: `Another item has the SKU ${sku}` });
-    for (const type of ['ean', 'upc', 'isbn'] as const) {
-      const code = variants[0]?.[type];
-      if (code && taken.some((other) => other.barcodes?.includes(code))) errors.push({ field: `identifiers.${type}`, message: 'Another item has this barcode' });
+    const used = (code: string) => taken.some((other) => other.barcodes?.includes(code));
+    if (single) {
+      for (const type of ['ean', 'upc', 'isbn'] as const) if (used(variants[0]?.[type] ?? '')) errors.push({ field: `identifiers.${type}`, message: 'Another item has this barcode' });
+    } else {
+      const barcode = barcodes.find(used);
+      if (barcode) errors.push({ field: 'variants', message: `Another item has the barcode ${barcode}` });
     }
     throw new AppError('VALIDATION_FAILED', { errors });
   }
@@ -189,7 +209,7 @@ export class ItemsService {
     return { $or: [{ name: new RegExp(text, 'i') }, { _id: { $in: variants.map(({ productId }) => productId) } }] };
   }
 
-  private async find(db: TenantDatabase, id: string) {
+  async find(db: TenantDatabase, id: string) {
     const product = await db.model(Product).findById(id).lean();
     if (!product) throw new AppError('NOT_FOUND');
     return product;
@@ -201,7 +221,8 @@ export class ItemsService {
 }
 
 const codes = ({ ean, upc, isbn }: VariantInput) => [...new Set([ean, upc, isbn].filter(Boolean))];
-const optionsKey = (options: string[]) => JSON.stringify(options.map((option) => option.toLowerCase()));
+const repeatedText = (texts: string[]) => texts.find((text, i) => texts.indexOf(text) !== i);
+export const optionsKey = (options: string[]) => JSON.stringify(options.map((option) => option.toLowerCase()));
 
 /** Rules between the fields. */
 function rules({ kind, unit, forSale, forPurchase, sellingPrice, mrp, costPrice, variants, images }: ItemDto, attributes: ItemDto['attributes']): FieldError[] {
@@ -221,7 +242,7 @@ function rules({ kind, unit, forSale, forPurchase, sellingPrice, mrp, costPrice,
   if (variants.some(({ options }) => options.length !== attributes.length || options.some((option, i) => !attributes[i]?.options.includes(option)))) problem('variants', 'The variants do not match the attributes');
   if (new Set(variants.map(({ options }) => optionsKey(options))).size < variants.length) problem('variants', 'Two variants are the same');
   const skus = variants.map(({ sku }) => sku.toLowerCase()).filter(Boolean);
-  const repeated = skus.find((sku, i) => skus.indexOf(sku) !== i);
+  const repeated = repeatedText(skus);
   if (repeated) problem('variants', `Two variants have the SKU ${variants.find(({ sku }) => sku.toLowerCase() === repeated)?.sku ?? ''}`);
   if (forSale && mrp !== null && variants.some((variant) => variant.sellingPrice !== null && variant.sellingPrice > mrp)) problem('variants', 'The selling price of a variant cannot be higher than the MRP');
   return errors;

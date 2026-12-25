@@ -24,6 +24,17 @@ export class ItemAttributeDto {
   options: string[];
 }
 
+export class ItemIdentifiersDto {
+  @ApiProperty({ example: '8901234567890' }) @Trim() @code('ean') @Matches(/^(\d{8}|\d{13})$/, { message: 'An EAN has 8 or 13 digits' })
+  ean: string;
+  @ApiProperty({ example: '' }) @Trim() @code('upc') @Matches(/^\d{12}$/, { message: 'A UPC has 12 digits' })
+  upc: string;
+  @ApiProperty({ example: '' }) @Trim() @code('isbn') @Matches(/^(\d{9}[\dXx]|\d{13})$/, { message: 'An ISBN has 10 or 13 digits' })
+  isbn: string;
+  @ApiProperty({ example: '' }) @Trim() @IsString() @MaxLength(70)
+  mpn: string;
+}
+
 export class ItemVariantDto {
   @ApiProperty({ type: [String], example: ['S'], description: 'One option for each attribute, in the same order' })
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(3) @IsString({ each: true })
@@ -34,17 +45,8 @@ export class ItemVariantDto {
   sellingPrice: number | null;
   @ApiProperty({ ...NULLABLE, description: 'Null: the cost price of the item' }) @filled('costPrice') @IsNumber(price) @Min(0) @Max(1e9)
   costPrice: number | null;
-}
-
-export class ItemIdentifiersDto {
-  @ApiProperty({ example: '8901234567890' }) @Trim() @code('ean') @Matches(/^(\d{8}|\d{13})$/, { message: 'An EAN has 8 or 13 digits' })
-  ean: string;
-  @ApiProperty({ example: '' }) @Trim() @code('upc') @Matches(/^\d{12}$/, { message: 'A UPC has 12 digits' })
-  upc: string;
-  @ApiProperty({ example: '' }) @Trim() @code('isbn') @Matches(/^(\d{9}[\dXx]|\d{13})$/, { message: 'An ISBN has 10 or 13 digits' })
-  isbn: string;
-  @ApiProperty({ example: '' }) @Trim() @IsString() @MaxLength(70)
-  mpn: string;
+  @ApiPropertyOptional({ type: ItemIdentifiersDto, description: 'Left out: they stay as they are' }) @IsOptional() @ValidateNested() @Type(() => ItemIdentifiersDto)
+  identifiers?: ItemIdentifiersDto;
 }
 
 export class ItemSizeDto {
