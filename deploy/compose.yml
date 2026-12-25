@@ -1,0 +1,52 @@
+# One server: HTTPS, API, worker and nightly backup. The database runs elsewhere (MongoDB Atlas).
+# Settings: .env (this file), api.env, backup.env. How to: README.md
+name: retovix
+
+x-service: &service
+  restart: unless-stopped
+  init: true
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "10" } }
+
+services:
+  caddy:
+    <<: *service
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment: { API_HOST: "${API_HOST:?}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "certificates:/data"]
+    depends_on: { api: { condition: service_healthy } }
+
+  api:
+    <<: *service
+    image: ghcr.io/niralyx/retovix-api:${VERSION:?}
+    env_file: [{ path: api.env, format: raw }]
+    # 1: only Caddy is between the visitor and the API.
+    environment: { NODE_ENV: production, PORT: "3000", TRUST_PROXY: "1" }
+    mem_limit: 768m
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+      start_interval: 2s
+
+  worker:
+    <<: *service
+    image: ghcr.io/niralyx/retovix-api:${VERSION:?}
+    command: ["node", "dist/worker.js"]
+    env_file: [{ path: api.env, format: raw }]
+    environment: { NODE_ENV: production }
+    mem_limit: 768m
+    stop_grace_period: 60s
+
+  backup:
+    <<: *service
+    image: ghcr.io/niralyx/retovix-backup:${VERSION:?}
+    env_file: [{ path: backup.env, format: raw }]
+    mem_limit: 768m
+
+volumes:
+  certificates:

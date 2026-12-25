@@ -10,6 +10,8 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 export const RETRY_DELAYS = [1, 5, 30, 120, 720].map((minutes) => minutes * MINUTE);
 const LEASE = 2 * MINUTE;
+/** Emails that fail in a row before we call it a problem of ours, not of one address. */
+const MANY_EMAILS = 3;
 
 export interface NewJob {
   type: string;
@@ -49,6 +51,22 @@ export class JobsService {
         { sort: { runAt: 1 }, returnDocument: 'after' },
       )
       .exec();
+  }
+
+  /** What our team should look at now. Empty: all is well. */
+  async problems() {
+    const lastHour = { updatedAt: { $gte: new Date(Date.now() - 60 * MINUTE) } };
+    const [late, failed, stuckEmails, sentEmail] = await Promise.all([
+      this.jobs.exists({ status: 'queued', runAt: { $lt: new Date(Date.now() - 10 * MINUTE) } }),
+      this.jobs.exists({ status: 'failed', type: { $ne: 'email' }, ...lastHour }),
+      this.jobs.countDocuments({ status: { $in: ['queued', 'failed'] }, type: 'email', lastError: { $ne: null }, ...lastHour }),
+      this.jobs.exists({ status: 'done', type: 'email', ...lastHour }),
+    ]);
+    return [
+      ...(late ? ['work waits for more than 10 minutes'] : []),
+      ...(failed ? ['a job failed for good'] : []),
+      ...(stuckEmails >= MANY_EMAILS && !sentEmail ? ['no email gets through'] : []),
+    ];
   }
 
   payload<T>(job: JobDocument): T {

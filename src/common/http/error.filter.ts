@@ -1,5 +1,6 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { Response } from 'express';
+import { AlertsService } from '../../modules/alerts/alerts.service';
 import { AppError } from '../errors/app-error';
 import { type ErrorCode, ERRORS } from '../errors/error-codes';
 import { errorBody } from './api-response';
@@ -14,9 +15,12 @@ const BY_STATUS: Record<number, ErrorCode> = {
 export class ErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger('Error');
 
+  constructor(private readonly alerts: AlertsService) {}
+
   catch(error: unknown, host: ArgumentsHost) {
     const http = host.switchToHttp();
-    const { requestId } = http.getRequest<AppRequest>();
+    const request = http.getRequest<AppRequest>();
+    const { requestId } = request;
     const response = http.getResponse<Response>();
 
     if (error instanceof AppError) {
@@ -26,7 +30,11 @@ export class ErrorFilter implements ExceptionFilter {
     }
     const status = statusOf(error);
     const code = BY_STATUS[status] ?? (status < 500 ? 'BAD_REQUEST' : 'INTERNAL_ERROR');
-    if (status >= 500) this.logger.error({ requestId, error: error instanceof Error ? error.stack : String(error) });
+    if (status >= 500) {
+      this.logger.error({ requestId, error: error instanceof Error ? error.stack : String(error) });
+      const { path } = (request.route ?? {}) as { path?: string };
+      void this.alerts.serverFault({ route: `${request.method} ${path ?? '(no route)'}`, requestId, error });
+    }
     response.status(status).json(errorBody(code, ERRORS[code].message, [], requestId));
   }
 }

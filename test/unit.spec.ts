@@ -23,7 +23,7 @@ describe('settings', () => {
   const good = {
     NODE_ENV: 'production', PLATFORM_DB_URI: 'mongodb://db/x', WEB_ORIGIN: 'https://app.example.com', ADMIN_ORIGIN: 'https://admin.example.com', SITE_ORIGIN: 'https://www.example.com',
     JWT_USER_KEY: secret, JWT_ADMIN_KEY: `${secret}2`, TOKEN_PEPPER: secret, DATA_ENCRYPTION_KEY: secret, MAIL_MODE: 'smtp',
-    PLATFORM_SMTP_HOST: 'smtp.example.com', PLATFORM_SMTP_USER: 'u', PLATFORM_SMTP_PASS: 'p', PLATFORM_SMTP_FROM: 'a@example.com',
+    PLATFORM_SMTP_HOST: 'smtp.example.com', PLATFORM_SMTP_USER: 'u', PLATFORM_SMTP_PASS: 'p', PLATFORM_SMTP_FROM: 'a@example.com', ALERT_EMAIL: 'team@example.com',
   };
   it('accepts complete production settings', () => expect(loadEnv(good).production).toBe(true));
   it.each([

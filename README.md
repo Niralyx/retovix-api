@@ -106,6 +106,8 @@ Swagger API docs (development only): `http://localhost:3000/docs`
 | `npm test` | Run Jest unit & integration test suites against replica-set MongoDB |
 | `npm run build` | Compile production output into `dist/` |
 
+**Live server:** see [deploy/README.md](deploy/README.md). `bash deploy/test/test.sh` tries deploy, backup and restore with Docker.
+
 ---
 
 ## 📁 Project Structure
@@ -127,6 +129,7 @@ src/
 │   │   └── billing/   # Plans, trial, plan change
 │   ├── mail/        # SmtpService (any server), MailService (queue + templates)
 │   ├── jobs/        # Encrypted queue and runner; modules register their job types
+│   ├── alerts/      # Email on server errors, heartbeat of the worker
 │   └── health/
 ├── app.module.ts  worker.module.ts
 └── main.ts  worker.ts  setup-app.ts  sync-indexes.ts  admin-accounts.ts

@@ -5,6 +5,7 @@ import { ErrorFilter } from './common/http/error.filter';
 import { ResponseInterceptor } from './common/http/response.interceptor';
 import type { Env } from './config/env';
 import { DatabaseModule } from './database/database.module';
+import { AlertsModule } from './modules/alerts/alerts.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AdminGuard } from './modules/admin/auth/admin.guard';
 import { CustomersModule } from './modules/customers/customers.module';
@@ -28,7 +29,7 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [
-        DatabaseModule.forRoot(env), JobsModule, MailModule,
+        DatabaseModule.forRoot(env), JobsModule, MailModule, AlertsModule,
         // Counted per API process. Move to a shared store before running more than one.
         ThrottlerModule.forRoot([{ ttl: 60_000, limit: env.rateLimit }]),
         OrganizationModule, ItemsModule, StockModule, RegistersModule, SalesModule, CustomersModule, ReportsModule, StaffModule, ReleasesModule, AdminModule, HealthModule,

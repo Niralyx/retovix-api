@@ -1,0 +1,50 @@
+# Checks every change. On main it also makes the two images that deploy/deploy.sh starts.
+name: Check
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: "${{ github.event_name == 'pull_request' }}" }
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version, cache: npm }
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.part }}/3 --maxWorkers=2
+
+  images:
+    needs: [code, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v7
+      # Builds both images, then tries deploy, going back, backup and restore with them.
+      - run: bash deploy/test/test.sh
+      - if: github.event_name == 'push'
+        env: { TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for name in retovix-api retovix-backup; do
+            docker tag "ghcr.io/niralyx/$name:test" "ghcr.io/niralyx/$name:${{ github.sha }}"
+            docker push --quiet "ghcr.io/niralyx/$name:${{ github.sha }}"
+          done

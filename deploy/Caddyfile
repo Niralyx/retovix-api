@@ -1,0 +1,5 @@
+# Fetches and renews the certificate on its own.
+{$API_HOST} {
+	encode zstd gzip
+	reverse_proxy api:3000
+}

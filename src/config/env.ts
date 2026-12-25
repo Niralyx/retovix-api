@@ -26,6 +26,10 @@ export interface Env {
   tokenPepper: string;
   encryptionKey: Buffer;
   mail: { mode: 'file' | 'smtp'; smtp: SmtpSettings; from: string };
+  /** Our team, for server errors. Empty: nobody is told. */
+  alertEmail: string;
+  /** The worker calls it every minute while all is well. Empty: no calls. */
+  heartbeatUrl: string;
 }
 
 export const ENV = Symbol('ENV');
@@ -68,6 +72,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const smtpPort = whole('PLATFORM_SMTP_PORT', 587);
   const smtpHost = text('PLATFORM_SMTP_HOST', mode === 'file' ? 'unused' : undefined);
 
+  const heartbeatUrl = source.HEARTBEAT_URL ?? '';
+  if (heartbeatUrl && !URL.canParse(heartbeatUrl)) problems.push('HEARTBEAT_URL must be a web address');
+
   const env: Env = {
     production,
     port,
@@ -96,6 +103,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       },
       from: text('PLATFORM_SMTP_FROM'),
     },
+    alertEmail: text('ALERT_EMAIL', production ? undefined : ' ').trim(),
+    heartbeatUrl,
   };
   if (env.encryptionKey.length !== 32 && source.DATA_ENCRYPTION_KEY) problems.push('DATA_ENCRYPTION_KEY must be exactly 32 bytes');
   if (env.jwtAdminKey && env.jwtAdminKey === env.jwtUserKey) problems.push('JWT_ADMIN_KEY must not be the same as JWT_USER_KEY');

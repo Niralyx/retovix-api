@@ -5,6 +5,7 @@ export type MailMessage =
   | { template: 'staff-invitation'; to: string; name: string; businessName: string; invitedBy: string; role: string; url: string }
   | { template: 'shop-suspended'; to: string; name: string; businessName: string; reason: string }
   | { template: 'shop-reopened'; to: string; name: string; businessName: string; url: string }
+  | { template: 'server-fault'; to: string; name: string; route: string; requestId: string; kind: string }
   | { template: 'workspace-ready'; to: string; name: string; businessName: string; dashboardUrl: string };
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -47,6 +48,11 @@ function content(m: MailMessage): { subject: string; lines: string[]; code?: str
         subject: `${m.businessName.replace(/\s+/g, ' ')} invites you to Retovix`,
         lines: [`${m.invitedBy} invites you to work with ${m.businessName} on Retovix, as ${m.role}.`, 'The link below works once, for 7 days. If you do not know this business, ignore this email.'],
         link: { label: 'Accept the invitation', url: m.url },
+      };
+    case 'server-fault':
+      return {
+        subject: 'Retovix: the server had an error',
+        lines: [`${m.kind} at ${m.route}`, `Look for ${m.requestId} in the log of the API.`, 'There may be more errors than this one. The next email comes in an hour at the earliest.'],
       };
     case 'shop-suspended':
       return {

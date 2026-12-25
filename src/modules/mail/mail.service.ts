@@ -9,6 +9,13 @@ import { JobsService } from '../jobs/jobs.service';
 import { SmtpService } from './smtp.service';
 import { type MailMessage, render } from './templates';
 
+interface Options {
+  session?: ClientSession;
+  giveUpAt?: Date;
+  /** A second email with the same key is refused by the database. */
+  dedupeKey?: string;
+}
+
 /** What the other modules use: `mail.queue({ template, to, ... })`. The worker sends it. */
 @Injectable()
 export class MailService implements OnModuleInit {
@@ -26,8 +33,8 @@ export class MailService implements OnModuleInit {
   }
 
   /** Pass the transaction, so the email exists only when the change it belongs to was saved. */
-  queue(message: MailMessage, options: { session?: ClientSession; giveUpAt?: Date } = {}) {
-    return this.jobs.add({ type: 'email', payload: message, ...(options.giveUpAt ? { giveUpAt: options.giveUpAt } : {}) }, options.session);
+  queue(message: MailMessage, { session, ...rest }: Options = {}) {
+    return this.jobs.add({ type: 'email', payload: message, ...rest }, session);
   }
 
   /** Says at startup whether the SMTP settings work, instead of when the first customer waits. */

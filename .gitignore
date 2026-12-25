@@ -4,3 +4,5 @@ dist/
 .dev-db/
 .dev-mail/
 coverage/
+# Live settings
+deploy/*.env
