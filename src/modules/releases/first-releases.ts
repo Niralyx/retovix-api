@@ -21,7 +21,7 @@ export const FIRST_RELEASES: Plan[] = [
       'Items with variants, pictures and barcodes, and import from Excel or CSV',
       'Several stores, each with its own stock, registers and address on the bills',
       'Your own categories, units, brands and manufacturers',
-      'Stock on hand, adjustments with a reason, and opening stock from a file',
+      'Stock on hand, a list of items that run low, adjustments with a reason, and opening stock from a file',
       'Customers with GSTIN and everything they bought',
       'Sales, best-selling items and tax reports, with download',
       'GST registration, tax rates and HSN codes',

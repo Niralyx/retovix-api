@@ -39,19 +39,20 @@ export class ItemsService {
   ) {}
 
   async list({ tenant, db, branchIds }: Business & BranchLimit, { search, status, page, pageSize }: ItemQueryDto): Promise<ItemPageView> {
-    const filter = { ...(status !== 'all' && { active: status === 'active' }), ...(search && await this.matching(db, search)) };
+    const low = status === 'low' ? await this.lowVariants(db, { branchIds }) : null;
+    const filter = { ...(status !== 'all' && { active: status !== 'inactive' }), ...(search && await this.matching(db, search)), ...(low && { $and: [{ _id: { $in: [...low.keys()] } }] }) };
     const [total, products, digits] = await Promise.all([
       db.model(Product).countDocuments(filter),
       db.model(Product).find(filter).collation({ locale: 'en', strength: 2 }).sort({ name: 1, _id: 1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
       this.digits({ tenant, db }),
     ]);
     const ids = products.map(({ _id }) => _id);
-    const [variants, categories, units, thumbnails, stock] = await Promise.all([
+    const [variants, categories, units, thumbnails, stock, lowOnes] = await Promise.all([
       db.model(ProductVariant).find({ productId: { $in: ids } }, { productId: 1, sku: 1, sellingMinor: 1, costMinor: 1 }).lean(),
       this.lists.names(db, 'categories', products.map(({ categoryId }) => categoryId)), db.model(Unit).find().lean(), this.images.thumbnails(db, ids),
-      db.model(StockBalance).find({ productId: { $in: ids }, ...inBranches({ branchIds }) }, { productId: 1, onHandMilli: 1 }).lean(),
+      db.model(StockBalance).find({ productId: { $in: ids }, ...inBranches({ branchIds }) }, { productId: 1, onHandMilli: 1 }).lean(), low ?? this.lowVariants(db, { branchIds }, ids),
     ]);
-    const items = products.map(({ _id, name, kind, active, tracked, categoryId, unitCode, attributes, sellingMinor, costMinor }) => {
+    const items = products.map(({ _id, name, kind, active, tracked, categoryId, unitCode, attributes, sellingMinor, costMinor, reorderMilli }) => {
       const own = variants.filter(({ productId }) => productId === _id);
       const lowest = (all: (number | null)[]) => {
         const prices = all.filter((minor) => minor !== null);
@@ -62,6 +63,7 @@ export class ItemsService {
         sku: attributes.length ? '' : (own[0]?.sku ?? ''), variantsCount: attributes.length ? own.length : 0,
         sellingPrice: lowest(own.map((variant) => variant.sellingMinor ?? sellingMinor)), costPrice: lowest(own.map((variant) => variant.costMinor ?? costMinor)),
         onHand: tracked ? stock.reduce((sum, { productId, onHandMilli }) => (productId === _id ? sum + onHandMilli : sum), 0) / 1000 : null,
+        reorderPoint: reorderMilli === null ? null : reorderMilli / 1000, lowVariants: lowOnes.get(_id) ?? 0,
         thumbnail: thumbnails.get(_id) ?? null,
       };
     });
@@ -221,6 +223,21 @@ export class ItemsService {
   }
 
   /** Items by name, SKU or barcode. */
+  /** Active items with variants at or below the reorder point, and how many. A variant without any stock record has 0. */
+  private async lowVariants(db: TenantDatabase, limit: BranchLimit, ids?: string[]) {
+    const products = await db.model(Product).find({ ...(ids && { _id: { $in: ids } }), active: true, tracked: true, reorderMilli: { $ne: null } }, { reorderMilli: 1 }).lean();
+    const points = new Map(products.map(({ _id, reorderMilli }) => [_id, reorderMilli ?? 0]));
+    const wanted = { productId: { $in: [...points.keys()] } };
+    const [variants, stock] = await Promise.all([
+      db.model(ProductVariant).find(wanted, { productId: 1 }).lean(),
+      db.model(StockBalance).aggregate<{ _id: string; onHand: number }>([{ $match: { ...wanted, ...inBranches(limit) } }, { $group: { _id: '$variantId', onHand: { $sum: '$onHandMilli' } } }]),
+    ]);
+    const onHand = new Map(stock.map((one) => [one._id, one.onHand]));
+    const low = new Map<string, number>();
+    for (const { _id, productId } of variants) if ((onHand.get(_id) ?? 0) <= (points.get(productId) ?? 0)) low.set(productId, (low.get(productId) ?? 0) + 1);
+    return low;
+  }
+
   async matching(db: TenantDatabase, search: string) {
     const text = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const variants = await db.model(ProductVariant).find({ $or: [{ skuKey: new RegExp(`^${text.toLowerCase()}`) }, { barcodes: search.toUpperCase() }] }, { productId: 1 }).limit(500).lean();

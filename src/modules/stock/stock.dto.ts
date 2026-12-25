@@ -7,7 +7,7 @@ const NULLABLE = { type: Number, nullable: true } as const;
 
 /** Why stock changes, and in which direction it may go. */
 export const ADJUSTMENT_REASONS = {
-  opening: 'in', count: 'both', found: 'in', damaged: 'out', expired: 'out', lost: 'out', own_use: 'out', other: 'both',
+  made: 'in', received: 'in', opening: 'in', count: 'both', found: 'in', damaged: 'out', expired: 'out', lost: 'out', own_use: 'out', other: 'both',
 } as const;
 export type AdjustmentReason = keyof typeof ADJUSTMENT_REASONS;
 const REASONS = Object.keys(ADJUSTMENT_REASONS);
@@ -27,7 +27,7 @@ export class StockAdjustmentLineDto {
 export class StockAdjustmentDto {
   @ApiProperty({ format: 'uuid', description: 'From GET /tenant/stock/options' }) @IsUUID(undefined, { message: 'Select a store' }) branchId: string;
   @ApiProperty({ example: '2026-04-01', description: 'Not in the future' }) @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Select a date' }) @IsISO8601({ strict: true }, { message: 'Select a date' }) date: string;
-  @ApiProperty({ enum: REASONS, description: '`opening` and `found` only add, `damaged`, `expired`, `lost` and `own_use` only take out. `other` needs a note.' }) @IsIn(REASONS, { message: 'Select a reason' }) reason: AdjustmentReason;
+  @ApiProperty({ enum: REASONS, description: '`made`, `received`, `opening` and `found` only add, `damaged`, `expired`, `lost` and `own_use` only take out. `other` needs a note.' }) @IsIn(REASONS, { message: 'Select a reason' }) reason: AdjustmentReason;
   @ApiProperty({ example: 'COUNT-7' }) @Trim() @IsString() @MaxLength(50) reference: string;
   @ApiProperty() @Trim() @IsString() @MaxLength(500) note: string;
   @ApiProperty({ type: [StockAdjustmentLineDto] })

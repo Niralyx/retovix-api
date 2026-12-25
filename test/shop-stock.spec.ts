@@ -21,7 +21,7 @@ const shirt = item('Shirt', {
   variants: [{ options: ['S'], sku: 'SH-S', sellingPrice: null, costPrice: 40 }, { options: ['M'], sku: 'SH-M', sellingPrice: null, costPrice: null }],
 });
 
-async function shop(items = [item('Rice', { unit: 'kg' }), item('Soap')]) {
+async function shop(items: object[] = [item('Rice', { unit: 'kg' }), item('Soap')]) {
   const { call, form, db } = await openShop(t);
   const ids: string[] = [];
   for (const one of items) ids.push((await call('post', '/items', one).expect(201)).body.data.id);
@@ -68,6 +68,25 @@ it('adds and takes out stock at its average cost, and finishes the setup step', 
   expect((await call('get', '/stock/adjustments').expect(200)).body.data).toMatchObject({ total: 3, items: [{ number: 'ADJ-00003', itemsCount: 2 }, { number: 'ADJ-00002' }, { number: 'ADJ-00001' }] });
   expect((await call('get', '/stock/adjustments?search=r-1').expect(200)).body.data).toMatchObject({ total: 1, items: [{ number: 'ADJ-00001' }] });
   expect(await audit()).toBe(2);
+});
+
+it('adds what was made or received, and lists items at or below their reorder point', async () => {
+  const { call, line, adjust, ids } = await shop([item('Bread', { reorderPoint: 5 }), item('Rice', { unit: 'kg' }), { ...shirt, reorderPoint: 2 }]);
+  const low = async (query = '') => (await call('get', `/items?status=low${query}`).expect(200)).body.data.items.map((one: { name: string; lowVariants: number }) => [one.name, one.lowVariants]);
+  // Nothing was ever in stock. Rice has no reorder point.
+  expect(await low()).toEqual([['Bread', 1], ['Shirt', 2]]);
+  await adjust([line('BREAD', 6, 20), line('SH-S', 10, 40)], { reason: 'made' }).expect(201);
+  expect(await low()).toEqual([['Shirt', 1]]);
+  await adjust([line('SH-M', 3, 40)], { reason: 'received', reference: 'B-9' }).expect(201);
+  expect(await low()).toEqual([]);
+  // At the reorder point, not only below it.
+  await adjust([line('BREAD', -1)], { reason: 'damaged' }).expect(201);
+  expect(await low()).toEqual([['Bread', 1]]);
+  expect(await low('&search=shirt')).toEqual([]);
+  expect((await call('get', '/items?search=bread').expect(200)).body.data.items[0]).toMatchObject({ onHand: 5, reorderPoint: 5, lowVariants: 1 });
+  for (const reason of ['made', 'received']) expect(wrong((await adjust([line('BREAD', -1)], { reason }).expect(400)).body)).toEqual({ 'lines.0.quantity': 'This reason can only add stock' });
+  await call('patch', `/items/${ids[0]}/status`, { active: false }).expect(200);
+  expect(await low()).toEqual([]);
 });
 
 it('names what is wrong and saves nothing', async () => {

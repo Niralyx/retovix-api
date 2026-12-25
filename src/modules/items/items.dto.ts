@@ -140,8 +140,8 @@ export class ItemStatusDto {
 export class ItemQueryDto {
   @ApiPropertyOptional({ description: 'Part of the name, start of a SKU, or a whole barcode' }) @Trim() @IsOptional() @IsString() @MaxLength(100)
   search = '';
-  @ApiPropertyOptional({ enum: ['active', 'inactive', 'all'], default: 'active' }) @IsOptional() @IsIn(['active', 'inactive', 'all'])
-  status: 'active' | 'inactive' | 'all' = 'active';
+  @ApiPropertyOptional({ enum: ['active', 'inactive', 'low', 'all'], default: 'active', description: '`low`: active items at or below their reorder point' }) @IsOptional() @IsIn(['active', 'inactive', 'low', 'all'])
+  status: 'active' | 'inactive' | 'low' | 'all' = 'active';
   @ApiPropertyOptional({ default: 1 }) @Type(() => Number) @IsOptional() @IsInt() @Min(1) @Max(100_000)
   page = 1;
   @ApiPropertyOptional({ default: 25, maximum: 100 }) @Type(() => Number) @IsOptional() @IsInt() @Min(1) @Max(100)
@@ -172,6 +172,8 @@ export class ItemRowView {
   @ApiProperty({ ...NULLABLE, description: 'With variants the lowest one' }) sellingPrice: number | null;
   @ApiProperty({ ...NULLABLE, description: 'With variants the lowest one' }) costPrice: number | null;
   @ApiProperty({ ...NULLABLE, description: 'In all stores and variants. Null: stock is not tracked' }) onHand: number | null;
+  @ApiProperty({ ...NULLABLE, description: 'For each variant' }) reorderPoint: number | null;
+  @ApiProperty({ description: 'Variants at or below the reorder point, in all stores together. 1 for an item without variants that is low' }) lowVariants: number;
   @ApiProperty({ type: String, nullable: true, description: 'Small front picture as a data URL' }) thumbnail: string | null;
 }
 
