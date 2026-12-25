@@ -55,6 +55,12 @@ export const ERRORS = {
   SALE_ALREADY_SAVED: { status: 409, message: 'This bill was already saved, before it was changed. Find it under Invoices and start a new bill.' },
   RETURN_TOTAL_CHANGED: { status: 409, message: 'Something else of this bill was returned in the meantime. Check the new refund.' },
   RETURN_ALREADY_SAVED: { status: 409, message: 'This return was already saved, before it was changed. Find it under Returns.' },
+  SALE_CANCELLED: { status: 409, message: 'This bill was cancelled, so nothing of it can come back.' },
+  SALE_HAS_RETURNS: { status: 409, message: 'Some of this bill was returned already. Return the rest instead.' },
+  SALE_CANCEL_TOO_LATE: { status: 409, message: 'A bill can be cancelled only on its day, while its register is open. Take the goods back as a return instead.' },
+  REGISTER_CASH_SHORT: { status: 409, message: 'There is not enough cash in the register to give the money back.' },
+  HELD_BILL_TAKEN: { status: 409, message: 'Another cashier has taken this bill already.' },
+  HELD_BILLS_FULL: { status: 409, message: 'This store has 100 bills on hold. Finish or delete some first.' },
   // Imports
   IMPORT_UNDO_NOT_POSSIBLE: { status: 409, message: 'This import cannot be undone. That is possible for 7 days, once it has ended.' },
   // Plan and billing

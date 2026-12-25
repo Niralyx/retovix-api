@@ -13,7 +13,7 @@ import { Register, RegisterSession } from '../registers/registers.schemas';
 import { quantityProblem, today } from '../stock/stock-items.service';
 import { postStock, prepareBalances } from '../stock/stock-ledger';
 import { Counter } from '../stock/stock.schemas';
-import { numberSeries, returnPart } from './sale-math';
+import { numberSeries, returnPart, returnRounding } from './sale-math';
 import { SaleQuotesService, totalsView } from './sale-quotes.service';
 import type { ReturnDto, ReturnPageView, ReturnQuoteDto, ReturnView, SalesQueryDto } from './sales.dto';
 import { Payment, Sale, SaleReturn } from './sales.schemas';
@@ -30,7 +30,7 @@ export class SaleReturnsService {
     const sale = await this.sale(business, saleId);
     const [rules, { digits }] = await Promise.all([returnRules(business.db, sale), this.settings(business)]);
     const parts = partsOf(sale, lines, rules);
-    return totalsView(parts, sumOf(parts), { inclusive: sale.taxInclusive, split: sale.taxSplit }, digits);
+    return totalsView(parts, refundOf(sale, parts), { inclusive: sale.taxInclusive, split: sale.taxSplit }, digits);
   }
 
   async create(business: CurrentBusinessInfo, userId: string, key: string | undefined, saleId: string, input: ReturnDto) {
@@ -59,7 +59,7 @@ export class SaleReturnsService {
         // Read again: another return of this bill may have been faster. Changing the bill makes the two wait for each other.
         const current = await db.model(Sale).findById(saleId, null, { session }).orFail().lean();
         const parts = partsOf(current, lines, rules);
-        const totals = sumOf(parts);
+        const totals = refundOf(current, parts);
         if (totals.totalMinor !== toMinor(expectedTotal, digits)) throw new AppError('RETURN_TOTAL_CHANGED');
         await db.model(Sale).updateOne({ _id: saleId }, { $inc: { refundedMinor: totals.totalMinor, ...Object.fromEntries(parts.map(({ at, quantityMilli }) => [`lines.${at}.returnedMilli`, quantityMilli])) } }, { session });
 
@@ -138,6 +138,7 @@ async function earlier(db: TenantDatabase, requestKey: string, requestHash: stri
 
 /** What comes back of each line, at the price, discount and tax of the bill. */
 function partsOf(sale: Sale, asked: ReturnQuoteDto['lines'], rules: Map<string, ReturnRule>) {
+  if (sale.cancelled) throw new AppError('SALE_CANCELLED');
   const errors: FieldError[] = [];
   const parts = asked.flatMap(({ variantId, quantity, restock }, i) => {
     const problem = (field: string, message: string) => {
@@ -163,7 +164,9 @@ function partsOf(sale: Sale, asked: ReturnQuoteDto['lines'], rules: Map<string, 
   return parts;
 }
 
-function sumOf(parts: Record<'amountMinor' | 'discountMinor' | 'taxMinor' | 'totalMinor', number>[]) {
+function refundOf(sale: Sale, parts: ReturnType<typeof partsOf>) {
   const add = (field: 'amountMinor' | 'discountMinor' | 'taxMinor' | 'totalMinor') => parts.reduce((sum, part) => sum + part[field], 0);
-  return { amountMinor: add('amountMinor'), discountMinor: add('discountMinor'), taxMinor: add('taxMinor'), totalMinor: add('totalMinor') };
+  const lines = sale.lines.map((line, i) => ({ ...line, beforeMilli: line.returnedMilli ?? 0, backMilli: parts.find(({ at }) => at === i)?.quantityMilli ?? 0 }));
+  const roundingMinor = returnRounding(lines, sale.roundToMinor ?? 1, { inclusive: sale.taxInclusive, split: sale.taxSplit });
+  return { amountMinor: add('amountMinor'), discountMinor: add('discountMinor'), taxMinor: add('taxMinor'), roundingMinor, totalMinor: add('totalMinor') + roundingMinor };
 }

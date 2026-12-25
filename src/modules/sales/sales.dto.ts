@@ -41,6 +41,18 @@ export class CheckoutDto extends QuoteDto {
   @ApiProperty({ type: [PaymentDto], description: 'One for each method. Empty only when there is nothing to pay' }) @IsArray() @ArrayMaxSize(PAYMENT_METHODS.length) @ValidateNested({ each: true }) @Type(() => PaymentDto) payments: PaymentDto[];
   @ApiProperty({ example: 251, description: 'The total that the cashier saw' }) @IsNumber(money) @Min(0) expectedTotal: number;
 }
+export class HoldDto extends QuoteDto {
+  @ApiProperty({ example: 'Blue shirt', description: 'To find it again. May be empty' }) @Trim() @IsString() @MaxLength(60) name: string;
+}
+export class HeldQueryDto {
+  @ApiProperty({ format: 'uuid', description: 'The open register: bills wait for its store' }) @IsUUID() sessionId: string;
+}
+export class CancelSaleDto {
+  @ApiProperty({ example: 'Billed twice' }) @Trim() @IsString() @MaxLength(200) @IsNotEmpty({ message: 'Write down the reason' }) reason: string;
+}
+export class BillingSettingsDto {
+  @ApiProperty({ description: 'Round the total to a whole rupee, dollar and so on' }) @IsBoolean() roundTotal: boolean;
+}
 export class SalesQueryDto {
   @ApiPropertyOptional({ description: 'Part of the bill number' }) @IsOptional() @Trim() @IsString() @MaxLength(30) search = '';
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
@@ -110,10 +122,38 @@ export class TotalsView {
   @ApiProperty() taxInclusive: boolean;
   @ApiProperty({ type: [TaxSummaryView] }) taxes: TaxSummaryView[];
   @ApiProperty() tax: number;
+  @ApiProperty({ example: 0.5, description: 'Added to reach a round total, or less than 0. Taxes are not changed by it' }) rounding: number;
   @ApiProperty() total: number;
 }
 export class QuoteView extends TotalsView {
   @ApiProperty({ type: [QuoteLineView] }) lines: QuoteLineView[];
+}
+
+export class HeldRowView {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty() name: string;
+  @ApiProperty() heldAt: string;
+  @ApiProperty() register: string;
+  @ApiProperty() cashier: string;
+  @ApiProperty() itemsCount: number;
+  @ApiProperty({ description: 'At the prices of that moment' }) total: number;
+}
+export class HeldListView {
+  @ApiProperty({ type: [HeldRowView] }) items: HeldRowView[];
+}
+export class HeldLineView {
+  @ApiProperty({ format: 'uuid' }) variantId: string;
+  @ApiProperty() name: string;
+  @ApiProperty() sku: string;
+  @ApiProperty() unit: string;
+  @ApiProperty() decimals: number;
+  @ApiProperty() price: number;
+  @ApiProperty() quantity: number;
+  @ApiProperty({ type: DiscountDto, nullable: true }) discount: DiscountDto | null;
+}
+export class HeldBillView {
+  @ApiProperty({ type: [HeldLineView] }) lines: HeldLineView[];
+  @ApiProperty({ type: DiscountDto, nullable: true }) discount: DiscountDto | null;
 }
 
 export class SaleRowView {
@@ -127,6 +167,7 @@ export class SaleRowView {
   @ApiProperty({ enum: PAYMENT_METHODS, isArray: true }) methods: PaymentMethod[];
   @ApiProperty() total: number;
   @ApiProperty({ description: 'Paid back for returns' }) refunded: number;
+  @ApiProperty() cancelled: boolean;
 }
 export class SalePageView {
   @ApiProperty({ type: [SaleRowView] }) items: SaleRowView[];
@@ -173,6 +214,11 @@ export class SaleReturnRefView {
   @ApiProperty() returnedAt: string;
   @ApiProperty() total: number;
 }
+export class SaleCancelledView {
+  @ApiProperty() at: string;
+  @ApiProperty() by: string;
+  @ApiProperty() reason: string;
+}
 export class SaleView extends TotalsView {
   @ApiProperty({ format: 'uuid' }) id: string;
   @ApiProperty() number: string;
@@ -187,6 +233,8 @@ export class SaleView extends TotalsView {
   @ApiProperty() received: number;
   @ApiProperty() change: number;
   @ApiProperty({ type: [SaleReturnRefView] }) returns: SaleReturnRefView[];
+  @ApiProperty({ type: SaleCancelledView, nullable: true }) cancelled: SaleCancelledView | null;
+  @ApiProperty({ description: 'Of today, its register is still open, and nothing came back' }) cancellable: boolean;
 }
 
 export class ReturnRowView {

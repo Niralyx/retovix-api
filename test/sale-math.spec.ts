@@ -1,4 +1,4 @@
-import { DiscountTooHigh, financialYear, type LineToPrice, numberSeries, priceSale, returnPart, taxSummary } from '../src/modules/sales/sale-math';
+import { DiscountTooHigh, financialYear, type LineToPrice, numberSeries, priceSale, returnPart, returnRounding, roundTo, taxSummary } from '../src/modules/sales/sale-math';
 
 const line = (priceMinor: number, quantityMilli: number, rateBps = 0, discount: LineToPrice['discount'] = null): LineToPrice => ({ priceMinor, quantityMilli, rateBps, discount });
 const india = { inclusive: true, split: true };
@@ -71,6 +71,28 @@ it('gives back exactly the line, in however many parts it comes', () => {
       before += part;
     }
     expect(sums).toEqual({ ...sold, costMinor });
+  }
+});
+
+it('pays back exactly the rounded total, in however many parts it comes', () => {
+  expect([4549, 4550, 4600, 49].map((amount) => roundTo(amount, 100))).toEqual([4500, 4600, 4600, 0]);
+  let seed = 13;
+  const random = (max: number) => { seed = (seed * 48271) % 2147483647; return seed % max; };
+  for (let run = 0; run < 300; run += 1) {
+    const rules = { inclusive: random(2) === 0, split: random(2) === 0 };
+    const quantities = Array.from({ length: 1 + random(4) }, () => 1 + random(9000));
+    const sold = priceSale(quantities.map((quantityMilli) => line(random(50_000), quantityMilli, [0, 500, 1800][random(3)])), null, rules).map((one, i) => ({ ...one, quantityMilli: quantities[i] ?? 0, costMinor: 0, beforeMilli: 0, backMilli: 0 }));
+    const paid = roundTo(total(sold), 100);
+    let refunded = 0;
+    while (sold.some(({ quantityMilli, beforeMilli }) => beforeMilli < quantityMilli)) {
+      for (const one of sold) one.backMilli = Math.min(random(5000), one.quantityMilli - one.beforeMilli);
+      const refund = total(sold.map((one) => returnPart(one, one.beforeMilli, one.backMilli, rules))) + returnRounding(sold, 100, rules);
+      expect(refund % 100).toBe(0);
+      expect(refund).toBeGreaterThanOrEqual(0);
+      refunded += refund;
+      for (const one of sold) one.beforeMilli += one.backMilli;
+    }
+    expect(refunded).toBe(paid);
   }
 });
 

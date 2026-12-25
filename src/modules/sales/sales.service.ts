@@ -6,6 +6,8 @@ import { type Address, Settings, Unit } from '../../database/tenant.schemas';
 import { Product } from '../items/items.schemas';
 import { inBranches } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
+import { RegisterSession } from '../registers/registers.schemas';
+import { today } from '../stock/stock-items.service';
 import { StockMovement } from '../stock/stock.schemas';
 import { totalsView } from './sale-quotes.service';
 import type { SalePageView, SalesQueryDto, SaleView, SellerView, SoldLineView } from './sales.dto';
@@ -23,20 +25,21 @@ export class SalesService {
     const payments = await db.model(Payment).find({ saleId: { $in: sales.map(({ _id }) => _id) }, returnId: null }).lean();
     return {
       total, page, pageSize: PAGE,
-      items: sales.map(({ _id, number, soldAt, branchName, registerName, cashierName, lines, totalMinor, refundedMinor }) => ({
+      items: sales.map(({ _id, number, soldAt, branchName, registerName, cashierName, lines, totalMinor, refundedMinor, cancelled }) => ({
         id: _id, number, soldAt: soldAt.toISOString(), branch: branchName, register: registerName, cashier: cashierName, itemsCount: lines.length,
-        methods: payments.filter(({ saleId }) => saleId === _id).map(({ method }) => method), total: fromMinor(totalMinor, digits), refunded: fromMinor(refundedMinor ?? 0, digits),
+        methods: payments.filter(({ saleId }) => saleId === _id).map(({ method }) => method), total: fromMinor(totalMinor, digits), refunded: fromMinor(refundedMinor ?? 0, digits), cancelled: Boolean(cancelled),
       })),
     };
   }
 
   async view(business: CurrentBusinessInfo, id: string): Promise<SaleView> {
     const { db } = business;
-    const [sale, payments, returns, digits] = await Promise.all([db.model(Sale).findOne({ _id: id, ...inBranches(business) }).lean(), db.model(Payment).find({ saleId: id, returnId: null }).lean(), db.model(SaleReturn).find({ saleId: id }).sort({ returnedAt: 1 }).lean(), this.digits(business)]);
+    const [sale, payments, returns, { currency, timezone }] = await Promise.all([db.model(Sale).findOne({ _id: id, ...inBranches(business) }).lean(), db.model(Payment).find({ saleId: id, returnId: null }).lean(), db.model(SaleReturn).find({ saleId: id }).sort({ returnedAt: 1 }).lean(), this.settings(business)]);
     if (!sale) throw new AppError('NOT_FOUND');
-    const rules = await returnRules(db, sale);
+    const digits = currencyDigits(currency);
+    const [rules, session] = await Promise.all([returnRules(db, sale), db.model(RegisterSession).findById(sale.sessionId, { status: 1 }).lean()]);
     const money = (minor: number) => fromMinor(minor, digits);
-    const { number, title, soldAt, branchName, registerName, cashierName, seller, lines, taxInclusive, taxSplit, receivedMinor, changeMinor } = sale;
+    const { number, title, soldAt, branchName, registerName, cashierName, seller, lines, taxInclusive, taxSplit, receivedMinor, changeMinor, cancelled } = sale;
     return {
       ...totalsView(lines, sale, { inclusive: taxInclusive, split: taxSplit }, digits),
       id, number, title, soldAt: soldAt.toISOString(), branch: branchName, register: registerName, cashier: cashierName,
@@ -47,11 +50,17 @@ export class SalesService {
       }),
       payments: payments.map(({ method, amountMinor, reference }) => ({ method, amount: money(amountMinor), reference })), received: money(receivedMinor), change: money(changeMinor),
       returns: returns.map(({ _id, number: creditNote, returnedAt, totalMinor }) => ({ id: _id, number: creditNote, returnedAt: returnedAt.toISOString(), total: money(totalMinor) })),
+      cancelled: cancelled ? { at: cancelled.at.toISOString(), by: cancelled.byName, reason: cancelled.reason } : null,
+      cancellable: !cancelled && !returns.length && session?.status === 'open' && sale.date === today(timezone),
     };
   }
 
-  private async digits({ tenant, db }: CurrentBusinessInfo) {
-    return currencyDigits((await db.model(Settings).findById(tenant._id).orFail().lean()).currency);
+  private settings({ tenant, db }: CurrentBusinessInfo) {
+    return db.model(Settings).findById(tenant._id).orFail().lean();
+  }
+
+  private async digits(business: CurrentBusinessInfo) {
+    return currencyDigits((await this.settings(business)).currency);
   }
 }
 

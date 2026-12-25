@@ -128,6 +128,7 @@ it('a cashier bills, but sees no costs, pays no refunds and changes nothing', as
   const refused: [Parameters<Call>[0], string][] = [
     ['get', '/staff'], ['get', '/roles'], ['get', '/onboarding'], ['get', '/gst-settings'], ['get', '/stock/adjustments'], ['get', '/imports?module=items'], ['post', '/items'], ['delete', `/items/${shop.itemIds[0]}`],
     ['post', '/registers'], ['post', '/tax-rates'], ['post', '/stock/adjustments'], ['post', `/sales/${sale.id}/returns`], ['post', `/sales/${sale.id}/returns/quote`],
+    ['post', `/sales/${sale.id}/cancel`], ['get', '/billing-settings'], ['put', '/billing-settings'],
   ];
   const answers = await Promise.all(refused.map(([method, path]) => call(method, path, method === 'get' ? undefined : {})));
   expect(answers.map(({ status }, i) => `${refused[i]?.join(' ')} ${status}`)).toEqual(refused.map((one) => `${one.join(' ')} 403`));
@@ -182,6 +183,7 @@ it('a person of one store sees nothing of another', async () => {
   const { total } = (await shop.quote([shop.line('RICE', 1)])).body.data;
   const sale = (await shop.pay([shop.line('RICE', 1)], [{ method: 'cash', amount: total }], total).expect(201)).body.data;
   const adjustment = (await shop.call('get', '/stock/adjustments')).body.data.items[0];
+  const held = (await shop.call('post', '/pos/held', { sessionId: shop.sessionId, lines: [shop.line('RICE', 1)], discount: null, name: '' }).set('Idempotency-Key', randomUUID()).expect(201)).body.data;
   const { call } = await join(shop, 'manager', [second]);
 
   expect((await call('get', '/registers').expect(200)).body.data).toMatchObject({ registers: [], branches: [{ id: second }] });
@@ -195,7 +197,8 @@ it('a person of one store sees nothing of another', async () => {
     call('get', `/sales/${sale.id}`), call('get', `/pos/sessions/${shop.sessionId}`), call('get', `/register-sessions/${shop.sessionId}`), call('get', `/stock/adjustments/${adjustment.id}`),
     call('post', `/register-sessions/${shop.sessionId}/close`, { countedCash: 0, note: '' }), call('post', `/register-sessions/${shop.sessionId}/cash`, { type: 'out', amount: 1, reason: 'x' }).set('Idempotency-Key', key()),
     call('post', `/registers/${shop.register}/open`, { openingCash: 1 }), call('delete', `/registers/${shop.register}`), call('put', `/registers/${shop.register}`, { name: 'Mine', code: 'M1', branchId: second, active: true }),
-    call('post', `/stock/adjustments/${adjustment.id}/reverse`).set('Idempotency-Key', key()),
+    call('post', `/stock/adjustments/${adjustment.id}/reverse`).set('Idempotency-Key', key()), call('post', `/sales/${sale.id}/cancel`, { reason: 'x' }),
+    call('get', `/pos/held?sessionId=${shop.sessionId}`), call('post', `/pos/held/${held.id}/resume`).set('Idempotency-Key', key()), call('delete', `/pos/held/${held.id}`),
   ]);
   expect(statuses.map(({ status }) => status)).toEqual(statuses.map(() => 404));
   expect(wrong((await call('post', '/registers', { name: 'New', code: 'N1', branchId: first, active: true }).expect(400)).body)).toEqual({ branchId: 'Select a store' });

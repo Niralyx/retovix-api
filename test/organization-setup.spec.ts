@@ -51,7 +51,7 @@ it('sign-up to working business: private database, seeded, listed, with dashboar
   const { dbName } = await record(tenantId);
   const db = t.connection.useDb(dbName).db;
   const names = (await db?.listCollections().toArray())?.map((c) => c.name).sort();
-  expect(names).toEqual(['branches', 'brands', 'categories', 'counters', 'import_rows', 'imports', 'logos', 'manufacturers', 'payments', 'product_images', 'product_variants', 'products', 'register_sessions', 'registers', 'roles', 'sale_returns', 'sales', 'settings', 'staff', 'stock_adjustments', 'stock_balances', 'stock_movements', 'tax_rates', 'tenant_meta', 'units']);
+  expect(names).toEqual(['branches', 'brands', 'categories', 'counters', 'held_bills', 'import_rows', 'imports', 'logos', 'manufacturers', 'payments', 'product_images', 'product_variants', 'products', 'register_sessions', 'registers', 'roles', 'sale_returns', 'sales', 'settings', 'staff', 'stock_adjustments', 'stock_balances', 'stock_movements', 'tax_rates', 'tenant_meta', 'units']);
   expect(await db?.collection('branches').findOne()).toMatchObject({ code: 'MAIN', businessType: 'bakery', modules: ['batch_expiry', 'production', 'custom_orders'] });
   expect(await db?.collection('settings').findOne()).toMatchObject({ businessName: 'Siva Mart', currency: 'INR', fiscalYearStartMonth: 4 });
   expect(await db?.collection('staff').findOne()).toMatchObject({ name: 'Asha K', active: true });

@@ -43,7 +43,15 @@ export class SaleSeller {
   @Prop({ type: String, default: '' }) taxNumber: string;
 }
 
-/** A bill. Never changed or deleted: a return is a record of its own. */
+@Schema({ _id: false })
+export class SaleCancellation {
+  @Prop({ type: Date, required: true }) at: Date;
+  @Prop({ type: String, required: true }) byId: string;
+  @Prop({ type: String, default: '' }) byName: string;
+  @Prop({ type: String, required: true }) reason: string;
+}
+
+/** A bill. Its amounts never change and it is never deleted: a return is a record of its own. */
 @Schema(collection('sales'))
 export class Sale extends BaseRecord {
   @Prop({ type: String, required: true }) number: string;
@@ -69,12 +77,18 @@ export class Sale extends BaseRecord {
   @Prop({ type: Number, required: true }) amountMinor: number;
   @Prop({ type: Number, required: true }) discountMinor: number;
   @Prop({ type: Number, required: true }) taxMinor: number;
+  /** Added to reach a round total, or less than 0. */
+  @Prop({ type: Number, default: 0 }) roundingMinor: number;
+  /** The total is a multiple of this: 100 for whole rupees, 1 when it is not rounded. */
+  @Prop({ type: Number, default: 1 }) roundToMinor: number;
   @Prop({ type: Number, required: true }) totalMinor: number;
   /** All that the customer gave. */
   @Prop({ type: Number, required: true }) receivedMinor: number;
   @Prop({ type: Number, required: true }) changeMinor: number;
   /** Sum of its returns. */
   @Prop({ type: Number, default: 0 }) refundedMinor: number;
+  /** Set: it does not count any more. Its number stays used. */
+  @Prop({ type: SaleCancellation, default: null }) cancelled: SaleCancellation | null;
 }
 
 @Schema({ _id: false })
@@ -109,6 +123,7 @@ export class SaleReturn extends BaseRecord {
   @Prop({ type: Number, required: true }) amountMinor: number;
   @Prop({ type: Number, required: true }) discountMinor: number;
   @Prop({ type: Number, required: true }) taxMinor: number;
+  @Prop({ type: Number, default: 0 }) roundingMinor: number;
   @Prop({ type: Number, required: true }) totalMinor: number;
 }
 
@@ -124,6 +139,45 @@ export class Payment extends BaseRecord {
   @Prop({ type: Number, required: true }) amountMinor: number;
   @Prop({ type: String, default: '' }) reference: string;
   @Prop({ type: Date, required: true }) receivedAt: Date;
+  /** Of a cancelled bill: the money was given back. */
+  @Prop({ type: Boolean, default: false }) cancelled: boolean;
+}
+
+@Schema({ _id: false })
+export class HeldDiscount {
+  @Prop({ type: String, required: true, enum: ['amount', 'percent'] }) type: 'amount' | 'percent';
+  /** As the cashier typed it. */
+  @Prop({ type: Number, required: true }) value: number;
+}
+@Schema({ _id: false })
+export class HeldLine {
+  @Prop({ type: String, required: true }) variantId: string;
+  @Prop({ type: String, required: true }) name: string;
+  @Prop({ type: String, default: '' }) sku: string;
+  @Prop({ type: String, default: '' }) unit: string;
+  @Prop({ type: Number, required: true }) decimals: number;
+  @Prop({ type: Number, required: true }) priceMinor: number;
+  @Prop({ type: Number, required: true }) quantityMilli: number;
+  @Prop({ type: HeldDiscount, default: null }) discount: HeldDiscount | null;
+}
+
+/** A bill that waits. It has no number and takes no stock; prices are calculated again when it goes on. */
+@Schema(collection('held_bills'))
+export class HeldBill extends BaseRecord {
+  /** The id that the billing screen gave the bill. */
+  @Prop({ type: String, required: true }) requestKey: string;
+  @Prop({ type: String, required: true }) branchId: string;
+  @Prop({ type: String, default: '' }) name: string;
+  @Prop({ type: Date, required: true }) heldAt: Date;
+  @Prop({ type: String, default: '' }) registerName: string;
+  @Prop({ type: String, default: '' }) cashierName: string;
+  @Prop({ type: [HeldLine], required: true }) lines: HeldLine[];
+  @Prop({ type: HeldDiscount, default: null }) discount: HeldDiscount | null;
+  /** When it was put on hold. Only to recognise it. */
+  @Prop({ type: Number, required: true }) totalMinor: number;
+  /** Back on a billing screen. Kept for a day, so that a lost answer can be asked again. */
+  @Prop({ type: Date, default: null }) takenAt: Date | null;
+  @Prop({ type: String, default: '' }) takenKey: string;
 }
 
 const sales = SchemaFactory.createForClass(Sale);
@@ -140,5 +194,9 @@ const payments = SchemaFactory.createForClass(Payment);
 payments.index({ saleId: 1 });
 payments.index({ returnId: 1 }, { sparse: true });
 payments.index({ receivedAt: 1 });
+const held = SchemaFactory.createForClass(HeldBill);
+held.index({ requestKey: 1 }, { unique: true });
+held.index({ branchId: 1, heldAt: 1 });
+held.index({ takenAt: 1 }, { expireAfterSeconds: 86_400 });
 
-export const SALE_MODELS = [{ name: Sale.name, schema: sales }, { name: SaleReturn.name, schema: returns }, { name: Payment.name, schema: payments }];
+export const SALE_MODELS = [{ name: Sale.name, schema: sales }, { name: SaleReturn.name, schema: returns }, { name: Payment.name, schema: payments }, { name: HeldBill.name, schema: held }];

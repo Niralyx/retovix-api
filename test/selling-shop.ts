@@ -11,9 +11,10 @@ export const item = (name: string, changes: Record<string, unknown> = {}) => ({
 const service = (name: string, sellingPrice: number) => item(name, { kind: 'service', unit: null, tracked: false, sellingPrice, costPrice: null, forPurchase: false });
 interface Item { variantId: string; name: string; sku: string; onHand: number | null }
 
-/** Rice (90/kg, 5%), Soap (45.50, 18%) and a service, 10 of each in stock, with an open register that has 500. */
-export async function sellingShop(t: TestApp, { gst = true, soap = 10 } = {}) {
+/** Rice (90/kg, 5%), Soap (45.50, 18%) and a service, 10 of each in stock, with an open register that has 500. Totals are exact, unless `rounding` is asked for. */
+export async function sellingShop(t: TestApp, { gst = true, soap = 10, rounding = false } = {}) {
   const { id, call, db } = await openShop(t);
+  if (!rounding) await call('put', '/billing-settings', { roundTotal: false }).expect(200);
   if (gst) await call('put', '/gst-settings', { registered: true, registrationType: 'regular', gstin: '33AABCS1429B1ZS', legalName: 'Siva Foods', tradeName: 'Siva Mart', registeredOn: null }).expect(200);
   const { rates } = (await call('get', '/tax-rates').expect(200)).body.data as { rates: { id: string; ratePercent: number }[] };
   const rate = (percent: number) => rates.find(({ ratePercent }) => ratePercent === percent)?.id;

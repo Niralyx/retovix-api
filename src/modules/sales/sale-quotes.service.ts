@@ -8,7 +8,7 @@ import type { CurrentBusinessInfo } from '../organization/access/business.guard'
 import { RegisterSession } from '../registers/registers.schemas';
 import { quantityProblem } from '../stock/stock-items.service';
 import { StockBalance } from '../stock/stock.schemas';
-import { type Discount, DiscountTooHigh, type PricedLine, priceSale, taxSummary } from './sale-math';
+import { type Discount, DiscountTooHigh, type PricedLine, priceSale, roundTo, taxSummary } from './sale-math';
 import type { DiscountDto, QuoteDto, QuoteView } from './sales.dto';
 
 /** A shop in India charges GST only with a GSTIN, and never in the composition scheme. */
@@ -18,6 +18,9 @@ export function taxState({ address, taxNumber, gst }: Settings) {
   return gst?.registrationType === 'composition' ? 'composition' : 'charged';
 }
 export const variantName = ({ name }: Pick<Product, 'name'>, { options }: Pick<ProductVariant, 'options'>) => (options.length ? `${name} (${options.join(' / ')})` : name);
+
+/** Shops with rupees round to whole ones, until they switch it off. */
+export const roundsTotal = ({ roundTotal, currency }: Pick<Settings, 'roundTotal' | 'currency'>) => roundTotal ?? currency === 'INR';
 
 /** Prices a bill from what is saved now: nothing about money is taken from the browser. */
 @Injectable()
@@ -76,7 +79,7 @@ export class SaleQuotesService {
       const wrong = quantityProblem(quantity, { decimals: unit?.decimals ?? 3, unit: unit?.name ?? '' });
       if (wrong) return problem('quantity', wrong);
       return [{
-        variantId, productId: product._id, name: variantName(product, variant), sku: variant.sku, unit: unit?.name ?? '', hsnCode: product.hsnCode, tracked: product.tracked,
+        variantId, productId: product._id, name: variantName(product, variant), sku: variant.sku, unit: unit?.name ?? '', decimals: unit?.decimals ?? 3, hsnCode: product.hsnCode, tracked: product.tracked,
         unitCostMinor: variant.costMinor ?? product.costMinor ?? 0, priceMinor, quantityMilli: Math.round(quantity * 1000), discount: discountOf(`lines.${i}.discount`, own),
         taxName: taxed ? (rate?.name ?? '') : '', rateBps: taxed ? (rate?.rateBps ?? 0) : 0,
       }];
@@ -88,7 +91,10 @@ export class SaleQuotesService {
       const own = onBill ? priceSale(found, null, rules) : priced;
       const all = found.map((line, i) => ({ ...line, ...(priced[i] as PricedLine), ownDiscountMinor: own[i]?.discountMinor ?? 0 }));
       const add = (field: 'amountMinor' | 'discountMinor' | 'taxMinor' | 'totalMinor') => all.reduce((sum, line) => sum + line[field], 0);
-      return { lines: all, digits, rules, settings, totals: { amountMinor: add('amountMinor'), discountMinor: add('discountMinor'), taxMinor: add('taxMinor'), totalMinor: add('totalMinor') } };
+      const exact = add('totalMinor');
+      const roundToMinor = roundsTotal(settings) ? 10 ** digits : 1;
+      const totalMinor = roundTo(exact, roundToMinor);
+      return { lines: all, digits, rules, settings, totals: { amountMinor: add('amountMinor'), discountMinor: add('discountMinor'), taxMinor: add('taxMinor'), roundingMinor: totalMinor - exact, roundToMinor, totalMinor } };
     } catch (error) {
       if (error instanceof DiscountTooHigh) throw AppError.onField('VALIDATION_FAILED', error.line === null ? 'discount' : `lines.${error.line}.discount`, 'The discount is higher than the amount');
       throw error;
@@ -96,12 +102,13 @@ export class SaleQuotesService {
   }
 }
 
-type Totals = Record<'amountMinor' | 'discountMinor' | 'taxMinor' | 'totalMinor', number>;
+/** Bills from before the rounding have none. */
+type Totals = Record<'amountMinor' | 'discountMinor' | 'taxMinor' | 'totalMinor', number> & { roundingMinor?: number };
 /** The part below the lines, the same for a quote and a saved bill. */
-export function totalsView(lines: Parameters<typeof taxSummary>[0], { amountMinor, discountMinor, taxMinor, totalMinor }: Totals, { inclusive, split }: { inclusive: boolean; split: boolean }, digits: number) {
+export function totalsView(lines: Parameters<typeof taxSummary>[0], { amountMinor, discountMinor, taxMinor, roundingMinor = 0, totalMinor }: Totals, { inclusive, split }: { inclusive: boolean; split: boolean }, digits: number) {
   const money = (minor: number) => fromMinor(minor, digits);
   return {
-    subtotal: money(amountMinor), discount: money(discountMinor), taxInclusive: inclusive, tax: money(taxMinor), total: money(totalMinor),
+    subtotal: money(amountMinor), discount: money(discountMinor), taxInclusive: inclusive, tax: money(taxMinor), rounding: money(roundingMinor), total: money(totalMinor),
     taxes: taxSummary(lines, split).map((tax) => ({ name: tax.name, ratePercent: tax.rateBps / 100, taxable: money(tax.taxableMinor), amount: money(tax.taxMinor) })),
   };
 }

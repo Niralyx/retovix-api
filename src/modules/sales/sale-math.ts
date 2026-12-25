@@ -69,6 +69,9 @@ function share(total: number, amounts: number[]) {
   return parts.map((part, i) => (largest.includes(i) ? part + 1 : part));
 }
 
+/** To the nearest multiple of `step`, half up. */
+export const roundTo = (amount: number, step: number) => mulDiv(amount, 1, step) * step;
+
 type SoldAmounts = Omit<PricedLine, 'totalMinor' | 'taxableMinor'> & { quantityMilli: number; costMinor: number };
 
 /**
@@ -82,6 +85,17 @@ export function returnPart({ quantityMilli: sold, amountMinor, discountMinor, ta
   const tax = split ? 2 * part(taxMinor / 2) : part(taxMinor);
   const taxableMinor = inclusive ? net - tax : net;
   return { amountMinor: net + discount, discountMinor: discount, taxableMinor, taxMinor: tax, totalMinor: taxableMinor + tax, costMinor: part(costMinor) };
+}
+
+/**
+ * What rounding adds to a refund, for a bill whose total was rounded to `step`.
+ * Again the difference of two running totals: when all came back, exactly what the customer paid is paid back.
+ */
+export function returnRounding(lines: (SoldAmounts & { beforeMilli: number; backMilli: number })[], step: number, rules: TaxRules) {
+  const upTo = (quantity: (line: (typeof lines)[number]) => number) => sum(lines.map((line) => returnPart(line, 0, quantity(line), rules).totalMinor));
+  const before = upTo(({ beforeMilli }) => beforeMilli);
+  const after = upTo(({ beforeMilli, backMilli }) => beforeMilli + backMilli);
+  return roundTo(after, step) - roundTo(before, step) - (after - before);
 }
 
 export interface TaxLine {

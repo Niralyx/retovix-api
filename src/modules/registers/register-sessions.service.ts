@@ -24,7 +24,7 @@ export class RegisterSessionsService {
   async view(business: CurrentBusinessInfo, id: string): Promise<SessionView> {
     const [session, digits] = await Promise.all([this.find(business, id), this.digits(business)]);
     return {
-      ...row(session, digits), note: session.note, salesCount: session.salesCount ?? 0, cashSales: session.status === 'open' ? null : fromMinor(session.cashSalesMinor ?? 0, digits),
+      ...row(session, digits), note: session.note, salesCount: session.salesCount ?? 0, cancelledCount: session.cancelledCount ?? 0, cashSales: session.status === 'open' ? null : fromMinor(session.cashSalesMinor ?? 0, digits),
       returnsCount: session.returnsCount ?? 0, cashRefunds: session.status === 'open' ? null : fromMinor(session.cashRefundsMinor ?? 0, digits),
       moves: session.moves.map(({ type, amountMinor, reason, at, byName }) => ({ type, amount: fromMinor(amountMinor, digits), reason, at: at.toISOString(), by: byName })),
     };

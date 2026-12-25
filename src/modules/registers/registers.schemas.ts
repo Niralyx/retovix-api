@@ -40,6 +40,8 @@ export class RegisterSession extends BaseRecord {
   /** Cash of its bills, without the change. Added by each sale. */
   @Prop({ type: Number, default: 0 }) cashSalesMinor: number;
   @Prop({ type: Number, default: 0 }) salesCount: number;
+  /** Not in the two above any more. */
+  @Prop({ type: Number, default: 0 }) cancelledCount: number;
   /** Cash paid back for returns. */
   @Prop({ type: Number, default: 0 }) cashRefundsMinor: number;
   @Prop({ type: Number, default: 0 }) returnsCount: number;

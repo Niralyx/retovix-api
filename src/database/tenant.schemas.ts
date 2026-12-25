@@ -14,7 +14,7 @@ export { Address };
  * Here is what business setup fills. Items, stock and sales add theirs from their modules.
  * Raise the version when a collection or an index is added: older databases get it when they are opened.
  */
-export const TENANT_SCHEMA_VERSION = 7;
+export const TENANT_SCHEMA_VERSION = 8;
 
 @Schema(collection('tenant_meta'))
 export class TenantMeta extends BaseRecord {
@@ -74,6 +74,8 @@ export class Settings extends BaseRecord {
   @Prop({ type: GstRegistration, default: () => ({}) }) gst: GstRegistration;
   /** Missing until a default tax was chosen. */
   @Prop({ type: DefaultTax }) tax?: DefaultTax;
+  /** Bills end in a whole rupee or dollar. Missing: see roundsTotal(). */
+  @Prop({ type: Boolean }) roundTotal?: boolean;
   @Prop({ type: Onboarding, default: () => ({}) }) onboarding: Onboarding;
 }
 
