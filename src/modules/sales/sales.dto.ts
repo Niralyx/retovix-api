@@ -39,9 +39,11 @@ export class PaymentDto {
 }
 export class CheckoutDto extends QuoteDto {
   @ApiProperty({ type: [PaymentDto], description: 'One for each method. Empty only when there is nothing to pay' }) @IsArray() @ArrayMaxSize(PAYMENT_METHODS.length) @ValidateNested({ each: true }) @Type(() => PaymentDto) payments: PaymentDto[];
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true, description: 'Null: a customer without a name' }) @IsOptional() @IsUUID() customerId?: string | null;
   @ApiProperty({ example: 251, description: 'The total that the cashier saw' }) @IsNumber(money) @Min(0) expectedTotal: number;
 }
 export class HoldDto extends QuoteDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true, description: 'Null: a customer without a name' }) @IsOptional() @IsUUID() customerId?: string | null;
   @ApiProperty({ example: 'Blue shirt', description: 'To find it again. May be empty' }) @Trim() @IsString() @MaxLength(60) name: string;
 }
 export class HeldQueryDto {
@@ -54,7 +56,8 @@ export class BillingSettingsDto {
   @ApiProperty({ description: 'Round the total to a whole rupee, dollar and so on' }) @IsBoolean() roundTotal: boolean;
 }
 export class SalesQueryDto {
-  @ApiPropertyOptional({ description: 'Part of the bill number' }) @IsOptional() @Trim() @IsString() @MaxLength(30) search = '';
+  @ApiPropertyOptional({ format: 'uuid', description: 'Only the bills of this customer' }) @IsOptional() @IsUUID() customerId?: string;
+  @ApiPropertyOptional({ description: 'Part of the bill number, or of the name or phone number of the customer' }) @IsOptional() @Trim() @IsString() @MaxLength(30) search = '';
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
 }
 
@@ -129,6 +132,17 @@ export class QuoteView extends TotalsView {
   @ApiProperty({ type: [QuoteLineView] }) lines: QuoteLineView[];
 }
 
+export class SaleCustomerView {
+  @ApiProperty() name: string;
+  @ApiProperty() phone: string;
+  @ApiProperty() taxNumber: string;
+  @ApiProperty() address: string;
+}
+export class HeldCustomerView {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty() name: string;
+  @ApiProperty() phone: string;
+}
 export class HeldRowView {
   @ApiProperty({ format: 'uuid' }) id: string;
   @ApiProperty() name: string;
@@ -154,6 +168,7 @@ export class HeldLineView {
 export class HeldBillView {
   @ApiProperty({ type: [HeldLineView] }) lines: HeldLineView[];
   @ApiProperty({ type: DiscountDto, nullable: true }) discount: DiscountDto | null;
+  @ApiProperty({ type: HeldCustomerView, nullable: true, description: 'Null also when it was deleted since' }) customer: HeldCustomerView | null;
 }
 
 export class SaleRowView {
@@ -163,6 +178,7 @@ export class SaleRowView {
   @ApiProperty() branch: string;
   @ApiProperty() register: string;
   @ApiProperty() cashier: string;
+  @ApiProperty({ description: 'Empty without one' }) customer: string;
   @ApiProperty() itemsCount: number;
   @ApiProperty({ enum: PAYMENT_METHODS, isArray: true }) methods: PaymentMethod[];
   @ApiProperty() total: number;
@@ -228,6 +244,7 @@ export class SaleView extends TotalsView {
   @ApiProperty() register: string;
   @ApiProperty() cashier: string;
   @ApiProperty({ type: SellerView }) seller: SellerView;
+  @ApiProperty({ type: SaleCustomerView, nullable: true, description: 'As it was on that day' }) customer: SaleCustomerView | null;
   @ApiProperty({ type: [BillLineView] }) lines: BillLineView[];
   @ApiProperty({ type: [PaymentView] }) payments: PaymentView[];
   @ApiProperty() received: number;
@@ -265,6 +282,7 @@ export class ReturnView extends TotalsView {
   @ApiProperty() register: string;
   @ApiProperty() cashier: string;
   @ApiProperty({ type: SellerView, description: 'As on the bill' }) seller: SellerView;
+  @ApiProperty({ type: SaleCustomerView, nullable: true, description: 'As on the bill' }) customer: SaleCustomerView | null;
   @ApiProperty() reason: string;
   @ApiProperty({ type: [ReturnedLineView] }) lines: ReturnedLineView[];
   @ApiProperty({ type: PaymentView, nullable: true }) refund: PaymentView | null;

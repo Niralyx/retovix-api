@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { AppError, type FieldError } from '../../common/errors/app-error';
 import { checkRequestKey } from '../../common/http/request-key';
 import { currencyDigits, fromMinor, toMinor } from '../../common/utils/money';
+import { containing } from '../../common/utils/search';
 import { newId } from '../../common/utils/uuid';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Settings, Staff } from '../../database/tenant.schemas';
@@ -17,7 +18,7 @@ import { numberSeries, returnPart, returnRounding } from './sale-math';
 import { SaleQuotesService, totalsView } from './sale-quotes.service';
 import type { ReturnDto, ReturnPageView, ReturnQuoteDto, ReturnView, SalesQueryDto } from './sales.dto';
 import { Payment, Sale, SaleReturn } from './sales.schemas';
-import { byNumber, returnRules, type ReturnRule, sellerView, soldLineView } from './sales.service';
+import { customerView, returnRules, type ReturnRule, sellerView, soldLineView } from './sales.service';
 
 const PAGE = 25;
 
@@ -76,7 +77,7 @@ export class SaleReturnsService {
         const { last } = await db.model(Counter).findOneAndUpdate({ _id: `returns:${series}` }, { $inc: { last: 1 } }, { session, returnDocument: 'after' }).orFail();
         await db.model(SaleReturn).create([{
           _id: id, number: `${series}R${String(last).padStart(4, '0')}`, requestKey, requestHash, saleId, saleNumber: sale.number, returnedAt: now, date, branchId, branchName, registerId, registerName, sessionId,
-          cashierId: userId, cashierName: person?.name ?? '', seller: sale.seller, reason, taxInclusive: sale.taxInclusive, taxSplit: sale.taxSplit, ...totals, lines: parts,
+          cashierId: userId, cashierName: person?.name ?? '', seller: sale.seller, customer: sale.customer ?? null, reason, taxInclusive: sale.taxInclusive, taxSplit: sale.taxSplit, ...totals, lines: parts,
         }], { session });
         if (totals.totalMinor) {
           await db.model(Payment).create([{ _id: newId(), saleId, returnId: id, branchId, sessionId, method, amountMinor: 0 - totals.totalMinor, reference: method === 'cash' ? '' : reference, receivedAt: now }], { session });
@@ -93,7 +94,7 @@ export class SaleReturnsService {
 
   async list(business: CurrentBusinessInfo, { search, page }: SalesQueryDto): Promise<ReturnPageView> {
     const { db } = business;
-    const text = byNumber(search);
+    const text = containing(search);
     const filter = { ...inBranches(business), ...(search && { $or: [{ number: text }, { saleNumber: text }] }) };
     const [total, found, { digits }] = await Promise.all([db.model(SaleReturn).countDocuments(filter), db.model(SaleReturn).find(filter).sort({ returnedAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(), this.settings(business)]);
     const payments = await db.model(Payment).find({ returnId: { $in: found.map(({ _id }) => _id) } }).lean();
@@ -109,10 +110,10 @@ export class SaleReturnsService {
     const { db } = business;
     const [found, payment, { digits }] = await Promise.all([db.model(SaleReturn).findOne({ _id: id, ...inBranches(business) }).lean(), db.model(Payment).findOne({ returnId: id }).lean(), this.settings(business)]);
     if (!found) throw new AppError('NOT_FOUND');
-    const { number, saleId, saleNumber, returnedAt, branchName, registerName, cashierName, seller, reason, lines, taxInclusive, taxSplit } = found;
+    const { number, saleId, saleNumber, returnedAt, branchName, registerName, cashierName, seller, customer, reason, lines, taxInclusive, taxSplit } = found;
     return {
       ...totalsView(lines, found, { inclusive: taxInclusive, split: taxSplit }, digits),
-      id, number, title: 'Credit Note', saleId, saleNumber, returnedAt: returnedAt.toISOString(), branch: branchName, register: registerName, cashier: cashierName, seller: sellerView(seller), reason,
+      id, number, title: 'Credit Note', saleId, saleNumber, returnedAt: returnedAt.toISOString(), branch: branchName, register: registerName, cashier: cashierName, seller: sellerView(seller), customer: customerView(customer), reason,
       lines: lines.map((line) => ({ ...soldLineView(line, digits), restocked: line.restocked })),
       refund: payment && { method: payment.method, amount: fromMinor(0 - payment.amountMinor, digits), reference: payment.reference },
     };

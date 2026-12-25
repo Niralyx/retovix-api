@@ -68,7 +68,7 @@ it('invites by email, creates the account and opens only this shop', async () =>
   expect((await accept(token).expect(400)).body.code).toBe('LINK_INVALID');
 
   const mine = (await t.get('/organizations', joined?.body.data.accessToken).expect(200)).body.data.tenants;
-  expect(mine).toMatchObject([{ tenantId: shop.id, role: 'Cashier', permissions: ['item.view', 'stock.view', 'pos.use', 'sale.view'], currency: 'INR' }]);
+  expect(mine).toMatchObject([{ tenantId: shop.id, role: 'Cashier', permissions: ['item.view', 'stock.view', 'pos.use', 'sale.view', 'customer.view', 'customer.add'], currency: 'INR' }]);
   expect((await staff(shop.call))).toMatchObject({ members: [{ role: 'owner' }, { email, name: 'Ravi Kumar', roleName: 'Cashier', changeable: true }], invitations: [] });
   await t.login({ email, password });
   // The plan and the profile belong to the owner.
@@ -128,6 +128,7 @@ it('a cashier bills, but sees no costs, pays no refunds and changes nothing', as
   const refused: [Parameters<Call>[0], string][] = [
     ['get', '/staff'], ['get', '/roles'], ['get', '/onboarding'], ['get', '/gst-settings'], ['get', '/stock/adjustments'], ['get', '/imports?module=items'], ['post', '/items'], ['delete', `/items/${shop.itemIds[0]}`],
     ['post', '/registers'], ['post', '/tax-rates'], ['post', '/stock/adjustments'], ['post', `/sales/${sale.id}/returns`], ['post', `/sales/${sale.id}/returns/quote`],
+    ['put', '/customers/x'], ['delete', '/customers/x'],
     ['post', `/sales/${sale.id}/cancel`], ['get', '/billing-settings'], ['put', '/billing-settings'],
   ];
   const answers = await Promise.all(refused.map(([method, path]) => call(method, path, method === 'get' ? undefined : {})));

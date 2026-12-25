@@ -43,6 +43,15 @@ export class SaleSeller {
   @Prop({ type: String, default: '' }) taxNumber: string;
 }
 
+/** Who bought, as it was on that day. */
+@Schema({ _id: false })
+export class SaleCustomer {
+  @Prop({ type: String, required: true }) name: string;
+  @Prop({ type: String, default: '' }) phone: string;
+  @Prop({ type: String, default: '' }) taxNumber: string;
+  @Prop({ type: String, default: '' }) address: string;
+}
+
 @Schema({ _id: false })
 export class SaleCancellation {
   @Prop({ type: Date, required: true }) at: Date;
@@ -69,6 +78,9 @@ export class Sale extends BaseRecord {
   @Prop({ type: String, required: true }) cashierId: string;
   @Prop({ type: String, default: '' }) cashierName: string;
   @Prop({ type: SaleSeller, required: true }) seller: SaleSeller;
+  /** Missing: a customer without a name. */
+  @Prop({ type: String }) customerId?: string;
+  @Prop({ type: SaleCustomer, default: null }) customer: SaleCustomer | null;
   /** The heading on paper, such as "Tax Invoice". */
   @Prop({ type: String, required: true }) title: string;
   @Prop({ type: [SaleLine], required: true }) lines: SaleLine[];
@@ -116,6 +128,7 @@ export class SaleReturn extends BaseRecord {
   @Prop({ type: String, required: true }) cashierId: string;
   @Prop({ type: String, default: '' }) cashierName: string;
   @Prop({ type: SaleSeller, required: true }) seller: SaleSeller;
+  @Prop({ type: SaleCustomer, default: null }) customer: SaleCustomer | null;
   @Prop({ type: String, required: true }) reason: string;
   @Prop({ type: [SaleReturnLine], required: true }) lines: SaleReturnLine[];
   @Prop({ type: Boolean, required: true }) taxInclusive: boolean;
@@ -173,6 +186,7 @@ export class HeldBill extends BaseRecord {
   @Prop({ type: String, default: '' }) cashierName: string;
   @Prop({ type: [HeldLine], required: true }) lines: HeldLine[];
   @Prop({ type: HeldDiscount, default: null }) discount: HeldDiscount | null;
+  @Prop({ type: String, default: null }) customerId: string | null;
   /** When it was put on hold. Only to recognise it. */
   @Prop({ type: Number, required: true }) totalMinor: number;
   /** Back on a billing screen. Kept for a day, so that a lost answer can be asked again. */
@@ -185,6 +199,7 @@ sales.index({ number: 1 }, { unique: true });
 sales.index({ requestKey: 1 }, { unique: true });
 sales.index({ soldAt: 1 });
 sales.index({ branchId: 1, soldAt: 1 });
+sales.index({ customerId: 1, soldAt: 1 }, { partialFilterExpression: { customerId: { $exists: true } } });
 const returns = SchemaFactory.createForClass(SaleReturn);
 returns.index({ number: 1 }, { unique: true });
 returns.index({ requestKey: 1 }, { unique: true });

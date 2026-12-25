@@ -5,6 +5,7 @@ import { currencyDigits, fromMinor } from '../../common/utils/money';
 import { newId } from '../../common/utils/uuid';
 import { Settings, Staff } from '../../database/tenant.schemas';
 import { inBranches } from '../organization/access/branch-access';
+import { Customer } from '../customers/customers.schemas';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { SaleQuotesService } from './sale-quotes.service';
 import type { HeldBillView, HeldListView, HeldRowView, HoldDto } from './sales.dto';
@@ -36,7 +37,7 @@ export class HeldBillsService {
     if (others >= MOST) throw new AppError('HELD_BILLS_FULL');
     const waiting = { requestKey, branchId, takenAt: null };
     const bill = {
-      name: input.name, heldAt: new Date(), registerName, cashierName: person?.name ?? '', discount: input.discount, totalMinor: totals.totalMinor,
+      name: input.name, heldAt: new Date(), registerName, cashierName: person?.name ?? '', discount: input.discount, customerId: input.customerId ?? null, totalMinor: totals.totalMinor,
       lines: lines.map(({ variantId, name, sku, unit, decimals, priceMinor, quantityMilli }) => ({ variantId, name, sku, unit, decimals, priceMinor, quantityMilli, discount: input.lines.find((line) => line.variantId === variantId)?.discount ?? null })),
     };
     try {
@@ -58,9 +59,9 @@ export class HeldBillsService {
     const bill = (await held.findOneAndUpdate({ ...mine, takenAt: null }, { $set: { takenAt: new Date(), takenKey } }, { returnDocument: 'after' }).lean()) ?? (await held.findOne(mine).lean());
     if (!bill) throw new AppError('NOT_FOUND');
     if (bill.takenKey !== takenKey) throw new AppError('HELD_BILL_TAKEN');
-    const digits = await this.digits(business);
+    const [digits, customer] = await Promise.all([this.digits(business), bill.customerId ? business.db.model(Customer).findById(bill.customerId).lean() : null]);
     return {
-      discount: bill.discount,
+      discount: bill.discount, customer: customer && { id: customer._id, name: customer.name, phone: customer.phone },
       lines: bill.lines.map(({ variantId, name, sku, unit, decimals, priceMinor, quantityMilli, discount }) => ({ variantId, name, sku, unit, decimals, price: fromMinor(priceMinor, digits), quantity: quantityMilli / 1000, discount })),
     };
   }

@@ -54,11 +54,12 @@
 | POS registers and their sessions (`/tenant/registers`, `/tenant/register-sessions`) | Built and tested |
 | Billing: items, scan, quote, checkout (`/tenant/pos/…`) and bills (`/tenant/sales`) | Built and tested |
 | Returns and refunds with credit notes (`/tenant/sales/:id/returns`, `/tenant/returns`) | Built and tested |
+| Customers (`/tenant/customers`), on bills and credit notes | Built and tested |
 | Bills on hold (`/tenant/pos/held`), cancelling (`/tenant/sales/:id/cancel`), rounding (`/tenant/billing-settings`) | Built and tested |
 | Plans, 15-day trial, plan change (`/organizations/:id/subscription`) | Built and tested; no online payment yet |
 | Swagger for every endpoint, one response shape | Built and tested |
 | Staff and roles (`/tenant/staff`, `/tenant/roles`, `/invitations`): emailed invitations, five fixed roles, access per store | Built and tested |
-| Not built yet | Custom roles, tenant SMTP, admin console, stock transfers, held bills, customers |
+| Not built yet | Custom roles, tenant SMTP, admin console, stock transfers |
 
 ---
 

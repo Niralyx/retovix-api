@@ -6,6 +6,7 @@ import { fitsCurrency, toMinor } from '../../common/utils/money';
 import { newId } from '../../common/utils/uuid';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Branch, type Settings, Staff } from '../../database/tenant.schemas';
+import { Customer } from '../customers/customers.schemas';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { Register, RegisterSession } from '../registers/registers.schemas';
 import { today } from '../stock/stock-items.service';
@@ -27,16 +28,17 @@ export class CheckoutService {
   async checkout(business: CurrentBusinessInfo, userId: string, key: string | undefined, input: CheckoutDto) {
     const { db } = business;
     const requestKey = checkRequestKey(key);
-    const { sessionId, lines: asked, discount, payments, expectedTotal } = input;
-    const requestHash = createHash('sha256').update(JSON.stringify([sessionId, asked.map((line) => [line.variantId, line.quantity, line.discount?.type, line.discount?.value]), discount?.type, discount?.value, payments.map((one) => [one.method, one.amount, one.reference])])).digest('hex');
+    const { sessionId, lines: asked, discount, payments, expectedTotal, customerId } = input;
+    const requestHash = createHash('sha256').update(JSON.stringify([sessionId, asked.map((line) => [line.variantId, line.quantity, line.discount?.type, line.discount?.value]), discount?.type, discount?.value, payments.map((one) => [one.method, one.amount, one.reference]), customerId ?? null])).digest('hex');
     const before = await earlier(db, requestKey, requestHash);
     if (before) return this.sales.view(business, before);
 
     const { registerId, registerName, branchId, branchName } = await this.quotes.session(business, sessionId);
-    const [{ lines, digits, rules, settings, totals }, register, branch, person] = await Promise.all([
-      this.quotes.price(business, input), db.model(Register).findById(registerId).orFail().lean(), db.model(Branch).findById(branchId).orFail().lean(), db.model(Staff).findOne({ userId }).lean(),
+    const [{ lines, digits, rules, settings, totals }, register, branch, person, customer] = await Promise.all([
+      this.quotes.price(business, input), db.model(Register).findById(registerId).orFail().lean(), db.model(Branch).findById(branchId).orFail().lean(), db.model(Staff).findOne({ userId }).lean(), customerId ? db.model(Customer).findById(customerId).lean() : null,
     ]);
     if (totals.totalMinor !== toMinor(expectedTotal, digits)) throw new AppError('SALE_TOTAL_CHANGED');
+    if (customerId && !customer) throw AppError.onField('VALIDATION_FAILED', 'customerId', 'This customer was deleted. Choose another one');
     const paid = checkPayments(payments, totals.totalMinor, digits);
 
     const tracked = lines.filter((line) => line.tracked);
@@ -58,6 +60,7 @@ export class CheckoutService {
         await db.model(Sale).create([{
           _id: id, number: series + String(last).padStart(5, '0'), requestKey, requestHash, soldAt: now, date, branchId, branchName, registerId, registerName, sessionId, cashierId: userId, cashierName: person?.name ?? '',
           seller: { name: settings.gst?.tradeName || settings.businessName, legalName: settings.legalName, address: branch.address, phone: branch.phone || settings.phone, taxNumber: branch.taxNumber || settings.taxNumber },
+          ...(customer && { customerId: customer._id, customer: { name: customer.name, phone: customer.phone, taxNumber: customer.taxNumber, address: customer.address } }),
           title: titleOf(settings), taxInclusive: rules.inclusive, taxSplit: rules.split, ...totals, receivedMinor: paid.receivedMinor, changeMinor: paid.changeMinor,
           lines: lines.map(({ variantId, productId, name, sku, unit, hsnCode, quantityMilli, priceMinor, amountMinor, discountMinor, taxableMinor, taxName, rateBps, taxMinor, totalMinor, unitCostMinor }) => {
             const movement = movements.find((one) => one.variantId === variantId);

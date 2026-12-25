@@ -29,8 +29,8 @@ export async function sellingShop(t: TestApp, { gst = true, soap = 10, rounding 
   const line = (sku: string, quantity: number, discount: object | null = null) => ({ variantId: all.find((one) => one.sku === sku)?.variantId ?? '', quantity, discount });
   await call('post', '/stock/adjustments', { branchId: branches[0].id, date: today, reason: 'opening', reference: '', note: '', lines: [{ ...line('RICE', 10), unitCost: 60 }, { ...line('SOAP', soap), unitCost: 30 }].map(({ variantId, quantity, unitCost }) => ({ variantId, quantity, unitCost })) }).set('Idempotency-Key', randomUUID()).expect(201);
   const quote = (lines: object[], discount: object | null = null) => call('post', '/pos/quote', { sessionId, lines, discount });
-  const pay = (lines: object[], payments: object[], expectedTotal: number, { discount = null as object | null, key = String(randomUUID()) } = {}) =>
-    call('post', '/pos/checkout', { sessionId, lines, discount, payments: payments.map((one) => ({ reference: '', ...one })), expectedTotal }).set('Idempotency-Key', key);
+  const pay = (lines: object[], payments: object[], expectedTotal: number, { discount = null as object | null, key = String(randomUUID()), customerId = null as string | null } = {}) =>
+    call('post', '/pos/checkout', { sessionId, lines, discount, customerId, payments: payments.map((one) => ({ reference: '', ...one })), expectedTotal }).set('Idempotency-Key', key);
   const onHand = async (sku: string) => (await items()).find((one) => one.sku === sku)?.onHand;
   return { id, call, db, items, itemIds, line, quote, pay, onHand, sessionId, register, today };
 }

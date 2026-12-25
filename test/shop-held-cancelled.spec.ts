@@ -58,7 +58,7 @@ it('holds a bill and gives it back to one cashier', async () => {
   expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
   const winner = both[0]?.status === 200 ? key : null;
   expect(both.find(({ status }) => status === 200)?.body.data).toEqual({
-    discount, lines: [
+    discount, customer: null, lines: [
       { variantId: line('RICE', 1).variantId, name: 'Rice', sku: 'RICE', unit: 'Kilogram', decimals: 3, price: 90, quantity: 1.5, discount: { type: 'amount', value: 5 } },
       { variantId: line('SOAP', 1).variantId, name: 'Soap', sku: 'SOAP', unit: 'Piece', decimals: 0, price: 45.5, quantity: 2, discount: null },
       { variantId: line('DELIVERY', 1).variantId, name: 'Delivery', sku: 'DELIVERY', unit: '', decimals: 3, price: 20, quantity: 1, discount: null },
