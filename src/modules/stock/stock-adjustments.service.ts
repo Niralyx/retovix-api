@@ -7,6 +7,7 @@ import { currencyDigits, fitsCurrency, fromMinor, toMinor } from '../../common/u
 import { newId } from '../../common/utils/uuid';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Branch, Staff } from '../../database/tenant.schemas';
+import { inBranches, mayUseBranch } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { Tenant } from '../organization/access/organization.schemas';
 import { saveStep } from '../organization/onboarding/setup-progress';
@@ -26,7 +27,7 @@ export class StockAdjustmentsService {
   async list(business: CurrentBusinessInfo, { search, page }: StockAdjustmentQueryDto): Promise<StockAdjustmentPageView> {
     const { db } = business;
     const text = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    const filter = search ? { $or: [{ number: text }, { reference: text }, { note: text }, { 'lines.name': text }, { 'lines.sku': text }] } : {};
+    const filter = { ...inBranches(business), ...(search && { $or: [{ number: text }, { reference: text }, { note: text }, { 'lines.name': text }, { 'lines.sku': text }] }) };
     const [total, found, digits] = await Promise.all([
       db.model(StockAdjustment).countDocuments(filter),
       db.model(StockAdjustment).find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(),
@@ -36,7 +37,7 @@ export class StockAdjustmentsService {
   }
 
   async view(business: CurrentBusinessInfo, id: string): Promise<StockAdjustmentView> {
-    const adjustment = await business.db.model(StockAdjustment).findById(id).lean();
+    const adjustment = await business.db.model(StockAdjustment).findOne({ _id: id, ...inBranches(business) }).lean();
     if (!adjustment) throw new AppError('NOT_FOUND');
     const digits = await this.digits(business);
     const { reversed, lines } = adjustment;
@@ -63,7 +64,7 @@ export class StockAdjustmentsService {
     ]);
     const digits = currencyDigits(currency);
     const errors = problems(input, items, digits);
-    if (!branch) errors.push({ field: 'branchId', message: 'Select a store' });
+    if (!branch || !mayUseBranch(business, branchId)) errors.push({ field: 'branchId', message: 'Select a store' });
     if (date > today(timezone)) errors.push({ field: 'date', message: 'The date cannot be in the future' });
     if (errors.length || !branch) throw new AppError('VALIDATION_FAILED', { errors });
 
@@ -105,7 +106,7 @@ export class StockAdjustmentsService {
   /** Puts the stock back as it was. Can be repeated. */
   async reverse(business: CurrentBusinessInfo, userId: string, id: string) {
     const { db } = business;
-    const [adjustment, person, { timezone }] = await Promise.all([db.model(StockAdjustment).findById(id).lean(), db.model(Staff).findOne({ userId }).lean(), this.items.settings(business)]);
+    const [adjustment, person, { timezone }] = await Promise.all([db.model(StockAdjustment).findOne({ _id: id, ...inBranches(business) }).lean(), db.model(Staff).findOne({ userId }).lean(), this.items.settings(business)]);
     if (!adjustment) throw new AppError('NOT_FOUND');
     const { branchId } = adjustment;
     try {

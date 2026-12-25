@@ -122,7 +122,8 @@ it('saves all 8 steps in the database of the shop and copies what lists need', a
   expect(modules.find((m: { code: string }) => m.code === 'batch_expiry')).toMatchObject({ suggested: true, enabled: false });
 
   // The last step first: the setup is not complete before every step is.
-  const early = (await put('staff-invites', token, { invites: [{ email: 'c@siva.in', role: 'Cashier', branchName: 'Chennai Main' }] }).expect(200)).body.data;
+  await t.post('/tenant/staff/invitations', { invites: [{ email: 'c@siva.in', role: 'cashier', branchIds: null }] }, bearer(token)).expect(201);
+  const early = (await setup(token)).body.data;
   expect(early).toMatchObject({ completed: false, currentStep: 3, completedSteps: [1, 2, 5, 8] });
   const catalog = { categories: ['Breads'], starterProducts: [product] };
   await put('catalog', token, catalog).expect(200);
@@ -150,7 +151,6 @@ it.each([
   ['catalog', { categories: ['Breads'], starterProducts: [product, { ...product, sku: 'bak-1', category: 'Cakes' }] }, ['starterProducts.1.category', 'starterProducts.1.sku']],
   ['catalog', { categories: ['Breads'], starterProducts: [{ ...product, price: null }] }, ['starterProducts.0.price']],
   ['email-sender', { ...sender, mode: 'custom', host: 'localhost', port: 25, username: 'u', fromName: 'S', fromEmail: 'a@siva.in' }, ['host', 'port']],
-  ['staff-invites', { invites: [{ email: 'x', role: 'Owner', branchName: 'M' }] }, ['invites.0.email', 'invites.0.role']],
 ])('%s names the wrong fields and saves nothing', async (step, body, fields) => {
   const { token } = await shop();
   const answer = await put(step, token, body).expect(400);

@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Endpoint } from '../../../common/http/endpoint';
 import { CurrentBusiness, type CurrentBusinessInfo } from '../access/business.guard';
 import {
-  BranchDto, BusinessDetailsDto, CatalogDto, EmailSenderDto, ModulesDto, OnboardingView, SkipStepDto, StaffInvitesDto,
+  BranchDto, BusinessDetailsDto, CatalogDto, EmailSenderDto, ModulesDto, OnboardingView, SkipStepDto,
 } from './onboarding.dto';
 import { OnboardingService } from './onboarding.service';
 import { SETUP_STEPS, type SetupStep } from './setup-progress';
@@ -12,7 +12,7 @@ const Save = (path: string, summary: string, description = '') =>
   applyDecorators(
     Put(path),
     Endpoint({
-      summary, message: 'Saved.', data: OnboardingView, business: ['owner'], errors: ['VALIDATION_FAILED'],
+      summary, message: 'Saved.', data: OnboardingView, business: ['business.manage'], errors: ['VALIDATION_FAILED'],
       description: `${description} Answers with the whole setup.`.trim(),
     }),
   );
@@ -23,7 +23,7 @@ export class OnboardingController {
   constructor(private readonly onboarding: OnboardingService) {}
 
   @Get()
-  @Endpoint({ summary: 'The 8 setup steps', message: 'Setup loaded.', data: OnboardingView, business: ['owner'], description: 'Of the business that is open: 1 store, 2 tax, 3 items, 4 stock, 5 preferences, 6 POS register, 7 mobile store, 8 team. Step 2 is saved with PUT /tenant/gst-settings.' })
+  @Endpoint({ summary: 'The 8 setup steps', message: 'Setup loaded.', data: OnboardingView, business: ['business.manage'], description: 'Of the business that is open: 1 store, 2 tax, 3 items, 4 stock, 5 preferences, 6 POS register, 7 mobile store, 8 team. Step 2 is saved with PUT /tenant/gst-settings, step 8 with POST /tenant/staff/invitations.' })
   view(@CurrentBusiness() business: CurrentBusinessInfo) {
     return this.onboarding.view(business);
   }
@@ -53,13 +53,8 @@ export class OnboardingController {
     return this.onboarding.saveEmailSender(business, body);
   }
 
-  @Save('staff-invites', 'Step 8: staff to invite', 'Keeps the list. Does not send invitations.')
-  staffInvites(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: StaffInvitesDto) {
-    return this.onboarding.saveDraft(business, 'team', { staffInvites: body });
-  }
-
   @Post('skip')
-  @Endpoint({ summary: 'Skip step 4, 6, 7 or 8', message: 'Skipped.', data: OnboardingView, business: ['owner'], errors: ['VALIDATION_FAILED'] })
+  @Endpoint({ summary: 'Skip step 4, 6, 7 or 8', message: 'Skipped.', data: OnboardingView, business: ['business.manage'], errors: ['VALIDATION_FAILED'] })
   skip(@CurrentBusiness() business: CurrentBusinessInfo, @Body() { step }: SkipStepDto) {
     return this.onboarding.saveDraft(business, SETUP_STEPS[step - 1] as SetupStep, {});
   }

@@ -34,6 +34,7 @@ interface Shared {
 @Injectable()
 export class ItemImport implements ImportHandler, OnModuleInit {
   readonly module = 'items';
+  readonly permission = 'item.manage';
   readonly setupStep = 'items';
 
   constructor(

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ClientSession } from 'mongoose';
 import { AppError } from '../../common/errors/app-error';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
+import type { Permission } from '../organization/access/permissions';
 import type { OpenBusiness, SetupStep } from '../organization/onboarding/setup-progress';
 
 export type ImportValues = Record<string, string | number | boolean>;
@@ -34,6 +35,9 @@ export type Finish = (results: LineResult[], session?: ClientSession) => Promise
 export interface ImportHandler {
   /** The same as in the web app: "items". */
   module: string;
+  permission: Permission;
+  /** Its rows can name any store, so it is only for people who may use all. */
+  allBranches?: boolean;
   /** A step of the shop setup that the first import finishes. */
   setupStep?: SetupStep;
   /** Which match values exist already, and which names, by field, do not. */

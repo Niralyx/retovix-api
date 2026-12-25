@@ -4,6 +4,7 @@ import { currencyDigits, fromMinor } from '../../common/utils/money';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { type Address, Settings, Unit } from '../../database/tenant.schemas';
 import { Product } from '../items/items.schemas';
+import { inBranches } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { StockMovement } from '../stock/stock.schemas';
 import { totalsView } from './sale-quotes.service';
@@ -17,7 +18,7 @@ const PAGE = 25;
 export class SalesService {
   async list(business: CurrentBusinessInfo, { search, page }: SalesQueryDto): Promise<SalePageView> {
     const { db } = business;
-    const filter = search ? { number: byNumber(search) } : {};
+    const filter = { ...inBranches(business), ...(search && { number: byNumber(search) }) };
     const [total, sales, digits] = await Promise.all([db.model(Sale).countDocuments(filter), db.model(Sale).find(filter).sort({ soldAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(), this.digits(business)]);
     const payments = await db.model(Payment).find({ saleId: { $in: sales.map(({ _id }) => _id) }, returnId: null }).lean();
     return {
@@ -31,7 +32,7 @@ export class SalesService {
 
   async view(business: CurrentBusinessInfo, id: string): Promise<SaleView> {
     const { db } = business;
-    const [sale, payments, returns, digits] = await Promise.all([db.model(Sale).findById(id).lean(), db.model(Payment).find({ saleId: id, returnId: null }).lean(), db.model(SaleReturn).find({ saleId: id }).sort({ returnedAt: 1 }).lean(), this.digits(business)]);
+    const [sale, payments, returns, digits] = await Promise.all([db.model(Sale).findOne({ _id: id, ...inBranches(business) }).lean(), db.model(Payment).find({ saleId: id, returnId: null }).lean(), db.model(SaleReturn).find({ saleId: id }).sort({ returnedAt: 1 }).lean(), this.digits(business)]);
     if (!sale) throw new AppError('NOT_FOUND');
     const rules = await returnRules(db, sale);
     const money = (minor: number) => fromMinor(minor, digits);

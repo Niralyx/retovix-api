@@ -11,14 +11,13 @@ import { findBusinessType } from '../business/business-types';
 import { GSTIN } from '../business/organization-setup.dto';
 import { firstBranch, progress, saveStep, type SetupStep, updateFirstBranch } from './setup-progress';
 import type {
-  BranchDto, BusinessDetailsDto, CatalogDto, EmailSenderDto, ModulesDto, OnboardingView, StaffInvitesDto,
+  BranchDto, BusinessDetailsDto, CatalogDto, EmailSenderDto, ModulesDto, OnboardingView,
 } from './onboarding.dto';
 
 type Business = Pick<CurrentBusinessInfo, 'tenant' | 'db'>;
 interface Drafts {
   catalog: CatalogDto;
   emailSender: EmailSenderDto;
-  staffInvites: StaffInvitesDto;
 }
 
 /** The first setup of a shop. Everything is saved in the shop's own database; the platform keeps a copy for lists. */
@@ -61,7 +60,6 @@ export class OnboardingService {
       modules: BUSINESS_MODULES.map((m) => ({ ...m, suggested: suggested.includes(m.code), enabled: branch.modules.includes(m.code) })),
       catalog: saved.catalog ?? { categories: [], starterProducts: [] },
       emailSender: saved.emailSender ?? { mode: 'platform', host: '', port: 587, secure: true, username: '', fromName: settings.businessName, fromEmail: '' },
-      staffInvites: saved.staffInvites ?? { invites: [] },
     };
   }
 

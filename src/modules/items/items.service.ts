@@ -6,6 +6,7 @@ import { currencyDigits, fitsCurrency, fromMinor, toMinor } from '../../common/u
 import { newId } from '../../common/utils/uuid';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Settings, TaxRate, Unit } from '../../database/tenant.schemas';
+import { type BranchLimit, inBranches } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { Tenant } from '../organization/access/organization.schemas';
 import { saveStep } from '../organization/onboarding/setup-progress';
@@ -37,7 +38,7 @@ export class ItemsService {
     private readonly images: ItemImagesService,
   ) {}
 
-  async list({ tenant, db }: Business, { search, status, page, pageSize }: ItemQueryDto): Promise<ItemPageView> {
+  async list({ tenant, db, branchIds }: Business & BranchLimit, { search, status, page, pageSize }: ItemQueryDto): Promise<ItemPageView> {
     const filter = { ...(status !== 'all' && { active: status === 'active' }), ...(search && await this.matching(db, search)) };
     const [total, products, digits] = await Promise.all([
       db.model(Product).countDocuments(filter),
@@ -48,7 +49,7 @@ export class ItemsService {
     const [variants, categories, units, thumbnails, stock] = await Promise.all([
       db.model(ProductVariant).find({ productId: { $in: ids } }, { productId: 1, sku: 1, sellingMinor: 1, costMinor: 1 }).lean(),
       this.lists.names(db, 'categories', products.map(({ categoryId }) => categoryId)), db.model(Unit).find().lean(), this.images.thumbnails(db, ids),
-      db.model(StockBalance).find({ productId: { $in: ids } }, { productId: 1, onHandMilli: 1 }).lean(),
+      db.model(StockBalance).find({ productId: { $in: ids }, ...inBranches({ branchIds }) }, { productId: 1, onHandMilli: 1 }).lean(),
     ]);
     const items = products.map(({ _id, name, kind, active, tracked, categoryId, unitCode, attributes, sellingMinor, costMinor }) => {
       const own = variants.filter(({ productId }) => productId === _id);

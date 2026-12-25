@@ -48,8 +48,12 @@ TenantSchema.index({ ownerUserId: 1, requestKey: 1 }, { unique: true });
 export class Membership extends BaseRecord {
   @Prop({ type: String, required: true }) userId: string;
   @Prop({ type: String, required: true }) tenantId: string;
+  /** One of ROLE_CODES. */
   @Prop({ type: String, required: true }) role: string;
+  /** The stores this person may use. Null or missing: all. */
+  @Prop({ type: [String], default: null }) branchIds?: string[] | null;
   @Prop({ type: Boolean, default: false }) isDefault: boolean;
 }
 export const MembershipSchema = SchemaFactory.createForClass(Membership);
 MembershipSchema.index({ userId: 1, tenantId: 1 }, { unique: true });
+MembershipSchema.index({ tenantId: 1 });

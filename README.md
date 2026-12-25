@@ -46,7 +46,7 @@
 | Sign-up, email code, sign-in, sessions, password reset | Built and tested |
 | Business setup: tenant, subscription, private database, starting data, progress, my businesses | Built and tested |
 | Business settings (`/organizations/:id/business-profile`) | Built and tested |
-| Opening a business (`/organization/auth/select-tenant`) and the 8-step shop setup (`/tenant/onboarding`) | Built and tested; invitations are kept as a draft |
+| Opening a business (`/organization/auth/select-tenant`) and the 8-step shop setup (`/tenant/onboarding`) | Built and tested |
 | Business profile with logo (`/organizations/:id/business-profile`), GST settings and tax rates (`/tenant/gst-settings`, `/tenant/tax-rates`) | Built and tested |
 | Items with variants, pictures, categories, brands and manufacturers (`/tenant/items`, `/tenant/item-options`, `/tenant/item-lists`, `/tenant/item-images`) | Built and tested |
 | Import for every module with check, progress, history and undo (`/tenant/imports`); items and opening stock use it | Built and tested |
@@ -56,7 +56,8 @@
 | Returns and refunds with credit notes (`/tenant/sales/:id/returns`, `/tenant/returns`) | Built and tested |
 | Plans, 15-day trial, plan change (`/organizations/:id/subscription`) | Built and tested; no online payment yet |
 | Swagger for every endpoint, one response shape | Built and tested |
-| Not built yet | Roles and permissions, invitations, tenant SMTP, admin console, stock transfers, held bills, customers |
+| Staff and roles (`/tenant/staff`, `/tenant/roles`, `/invitations`): emailed invitations, five fixed roles, access per store | Built and tested |
+| Not built yet | Custom roles, tenant SMTP, admin console, stock transfers, held bills, customers |
 
 ---
 

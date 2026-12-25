@@ -6,6 +6,7 @@ import { currencyDigits, fromMinor, toMinor } from '../../common/utils/money';
 import { newId } from '../../common/utils/uuid';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Settings, Staff } from '../../database/tenant.schemas';
+import { inBranches } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { expectedCash } from '../registers/register-sessions.service';
 import { Register, RegisterSession } from '../registers/registers.schemas';
@@ -93,7 +94,7 @@ export class SaleReturnsService {
   async list(business: CurrentBusinessInfo, { search, page }: SalesQueryDto): Promise<ReturnPageView> {
     const { db } = business;
     const text = byNumber(search);
-    const filter = search ? { $or: [{ number: text }, { saleNumber: text }] } : {};
+    const filter = { ...inBranches(business), ...(search && { $or: [{ number: text }, { saleNumber: text }] }) };
     const [total, found, { digits }] = await Promise.all([db.model(SaleReturn).countDocuments(filter), db.model(SaleReturn).find(filter).sort({ returnedAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(), this.settings(business)]);
     const payments = await db.model(Payment).find({ returnId: { $in: found.map(({ _id }) => _id) } }).lean();
     return {
@@ -106,7 +107,7 @@ export class SaleReturnsService {
 
   async view(business: CurrentBusinessInfo, id: string): Promise<ReturnView> {
     const { db } = business;
-    const [found, payment, { digits }] = await Promise.all([db.model(SaleReturn).findById(id).lean(), db.model(Payment).findOne({ returnId: id }).lean(), this.settings(business)]);
+    const [found, payment, { digits }] = await Promise.all([db.model(SaleReturn).findOne({ _id: id, ...inBranches(business) }).lean(), db.model(Payment).findOne({ returnId: id }).lean(), this.settings(business)]);
     if (!found) throw new AppError('NOT_FOUND');
     const { number, saleId, saleNumber, returnedAt, branchName, registerName, cashierName, seller, reason, lines, taxInclusive, taxSplit } = found;
     return {
@@ -117,8 +118,8 @@ export class SaleReturnsService {
     };
   }
 
-  private async sale({ db }: CurrentBusinessInfo, id: string) {
-    const sale = await db.model(Sale).findById(id).lean();
+  private async sale(business: CurrentBusinessInfo, id: string) {
+    const sale = await business.db.model(Sale).findOne({ _id: id, ...inBranches(business) }).lean();
     if (!sale) throw new AppError('NOT_FOUND');
     return sale;
   }

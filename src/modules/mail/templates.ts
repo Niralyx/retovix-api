@@ -2,15 +2,17 @@ export type MailMessage =
   | { template: 'verify-email'; to: string; name: string; code: string }
   | { template: 'reset-password'; to: string; name: string; url: string }
   | { template: 'password-changed'; to: string; name: string; resetUrl: string }
+  | { template: 'staff-invitation'; to: string; name: string; businessName: string; invitedBy: string; role: string; url: string }
   | { template: 'workspace-ready'; to: string; name: string; businessName: string; dashboardUrl: string };
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function render(message: MailMessage) {
   const { subject, lines, code, link } = content(message);
-  const text = [`Hello ${message.name},`, ...lines, code, link && `${link.label}: ${link.url}`, 'Retovix'].filter(Boolean).join('\n\n');
+  const hello = message.name ? `Hello ${message.name}` : 'Hello';
+  const text = [`${hello},`, ...lines, code, link && `${link.label}: ${link.url}`, 'Retovix'].filter(Boolean).join('\n\n');
   const html = `<!doctype html><html lang="en"><body style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#09090b">
-<p>Hello ${escape(message.name)},</p>
+<p>${escape(hello)},</p>
 ${lines.map((line) => `<p>${escape(line)}</p>`).join('\n')}
 ${code ? `<p style="font-size:28px;font-weight:bold;letter-spacing:4px">${escape(code)}</p>` : ''}
 ${link ? `<p><a href="${escape(link.url)}" style="color:#dc2626">${escape(link.label)}</a></p>` : ''}
@@ -37,6 +39,12 @@ function content(m: MailMessage): { subject: string; lines: string[]; code?: str
         subject: 'Your Retovix password was changed',
         lines: ['Your password was changed and your other devices were signed out.', 'If this was not you, set a new password now.'],
         link: { label: 'Set a new password', url: m.resetUrl },
+      };
+    case 'staff-invitation':
+      return {
+        subject: `${m.businessName.replace(/\s+/g, ' ')} invites you to Retovix`,
+        lines: [`${m.invitedBy} invites you to work with ${m.businessName} on Retovix, as ${m.role}.`, 'The link below works once, for 7 days. If you do not know this business, ignore this email.'],
+        link: { label: 'Accept the invitation', url: m.url },
       };
     case 'workspace-ready':
       return {

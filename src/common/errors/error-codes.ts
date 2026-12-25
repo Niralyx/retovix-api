@@ -34,6 +34,9 @@ export const ERRORS = {
   ORGANIZATION_LIMIT: { status: 409, message: 'You have reached the number of businesses one account can create.' },
   ORGANIZATION_NOT_READY: { status: 409, message: 'This business is still being set up. Try again in a moment.' },
   ORGANIZATION_SUSPENDED: { status: 403, message: 'This business is suspended. Contact support.' },
+  // Staff
+  INVITATION_JUST_SENT: { status: 429, message: 'This invitation was sent a moment ago. Wait a minute before sending it again.' },
+  TOO_MANY_INVITATIONS: { status: 409, message: 'Too many invitations are waiting. Withdraw some of them first.' },
   // Taxes
   DEFAULT_TAX_IN_USE: { status: 409, message: 'This is the default tax. Choose another default tax first.' },
   // Items

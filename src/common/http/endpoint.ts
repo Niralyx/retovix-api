@@ -1,13 +1,14 @@
 import { applyDecorators, HttpCode, SetMetadata, type Type } from '@nestjs/common';
 import { ApiBearerAuth, ApiCookieAuth, ApiExtraModels, ApiOperation, ApiResponse, getSchemaPath } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { Permission } from '../../modules/organization/access/permissions';
 import { type ErrorCode, ERRORS } from '../errors/error-codes';
 import { ErrorResponse, SuccessResponse } from './api-response';
 
 export const PUBLIC = 'endpoint:public';
 export const CHECK_ORIGIN = 'endpoint:check-origin';
 export const MESSAGE = 'endpoint:message';
-export const BUSINESS_ROLES = 'endpoint:business-roles';
+export const BUSINESS_PERMISSIONS = 'endpoint:business-permissions';
 
 export interface EndpointOptions {
   summary: string;
@@ -21,8 +22,8 @@ export interface EndpointOptions {
   errors?: ErrorCode[];
   /** Works without sign-in. Everything else needs an access token. */
   public?: boolean;
-  /** Works on the open business, for members with one of these roles. See BusinessGuard. */
-  business?: string[];
+  /** Works on the open business, for members with one of these permissions. See BusinessGuard. */
+  business?: Permission[];
   /** Sets or reads the refresh cookie: only our own pages may call it. */
   cookie?: 'sets' | 'reads';
   /** Lower limit per minute, for endpoints that check a secret or send an email. */
@@ -46,9 +47,9 @@ export function Endpoint(options: EndpointOptions) {
     SetMetadata(MESSAGE, message),
     SetMetadata(PUBLIC, Boolean(options.public)),
     SetMetadata(CHECK_ORIGIN, Boolean(cookie)),
-    SetMetadata(BUSINESS_ROLES, business),
+    SetMetadata(BUSINESS_PERMISSIONS, business),
     ...(strict ? [Throttle({ default: { ttl: 60_000, limit: () => Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE || 10) } })] : []),
-    ApiOperation({ summary, ...(description ? { description } : {}) }),
+    ApiOperation({ summary, ...describe(description, business) }),
     ...(options.public ? [] : [ApiBearerAuth()]),
     ...(cookie === 'reads' ? [ApiCookieAuth()] : []),
     ApiExtraModels(SuccessResponse, ErrorResponse, ...(model ? [model] : [])),
@@ -63,6 +64,11 @@ export function Endpoint(options: EndpointOptions) {
     }),
     ...errorDocs([...new Set(codes)]),
   );
+}
+
+function describe(description?: string, business?: Permission[]) {
+  const text = [description, business && `Needs the permission ${business.map((one) => `\`${one}\``).join(' or ')}.`].filter(Boolean).join(' ');
+  return text ? { description: text } : {};
 }
 
 function dataSchema(model: Type | undefined, list: boolean) {

@@ -51,7 +51,6 @@ export class Onboarding {
   @Prop({ type: [Number], default: [] }) completedSteps: number[];
   @Prop({ type: Object }) catalog?: object;
   @Prop({ type: Object }) emailSender?: object;
-  @Prop({ type: Object }) staffInvites?: object;
 }
 
 @Schema(collection('settings'))
@@ -107,13 +106,11 @@ export class Role extends BaseRecord {
   @Prop({ type: String, required: true }) name: string;
 }
 
+/** Names for bills and lists. What a person may do is in their membership, in the platform database. */
 @Schema(collection('staff'))
 export class Staff extends BaseRecord {
   @Prop({ type: String, required: true }) userId: string;
   @Prop({ type: String, required: true }) name: string;
-  @Prop({ type: [String], required: true }) roles: string[];
-  @Prop({ type: Boolean, default: false }) allBranches: boolean;
-  @Prop({ type: [String], default: [] }) branchIds: string[];
   @Prop({ type: Boolean, default: true }) active: boolean;
 }
 

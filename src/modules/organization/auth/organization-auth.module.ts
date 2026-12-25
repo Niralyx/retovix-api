@@ -24,6 +24,6 @@ import { OrganizationSignupService } from './organization-signup.service';
   controllers: [OrganizationSignupController, OrganizationLoginController],
   providers: [OrganizationLoginService, OrganizationSignupService, OrganizationSessionService],
   // For OrganizationAuthGuard, which app.module.ts applies to every endpoint.
-  exports: [OrganizationSessionService],
+  exports: [OrganizationSessionService, OrganizationLoginService],
 })
 export class OrganizationAuthModule {}

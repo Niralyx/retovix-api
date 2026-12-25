@@ -3,6 +3,7 @@ import { AppError, type FieldError } from '../../common/errors/app-error';
 import { currencyDigits, fitsCurrency, fromMinor, toMinor } from '../../common/utils/money';
 import { Settings, TaxRate, Unit } from '../../database/tenant.schemas';
 import { Product, ProductVariant } from '../items/items.schemas';
+import { inBranches } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { RegisterSession } from '../registers/registers.schemas';
 import { quantityProblem } from '../stock/stock-items.service';
@@ -21,8 +22,8 @@ export const variantName = ({ name }: Pick<Product, 'name'>, { options }: Pick<P
 /** Prices a bill from what is saved now: nothing about money is taken from the browser. */
 @Injectable()
 export class SaleQuotesService {
-  async session({ db }: CurrentBusinessInfo, id: string) {
-    const session = await db.model(RegisterSession).findById(id).lean();
+  async session(business: CurrentBusinessInfo, id: string) {
+    const session = await business.db.model(RegisterSession).findOne({ _id: id, ...inBranches(business) }).lean();
     if (!session) throw new AppError('NOT_FOUND');
     if (session.status !== 'open') throw new AppError('REGISTER_NOT_OPEN');
     return session;

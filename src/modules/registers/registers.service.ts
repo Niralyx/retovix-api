@@ -4,6 +4,7 @@ import type { Model } from 'mongoose';
 import { AppError, type FieldError } from '../../common/errors/app-error';
 import { newId } from '../../common/utils/uuid';
 import { Branch } from '../../database/tenant.schemas';
+import { inBranches, mayUseBranch } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { Tenant } from '../organization/access/organization.schemas';
 import { saveStep } from '../organization/onboarding/setup-progress';
@@ -15,9 +16,10 @@ import { Register, RegisterSession } from './registers.schemas';
 export class RegistersService {
   constructor(@InjectModel(Tenant.name) private readonly tenants: Model<Tenant>) {}
 
-  async list({ db }: CurrentBusinessInfo): Promise<RegistersView> {
+  async list(business: CurrentBusinessInfo): Promise<RegistersView> {
+    const { db } = business;
     const [registers, branches, open] = await Promise.all([
-      db.model(Register).find().sort({ createdAt: 1, _id: 1 }).lean(), db.model(Branch).find().sort({ createdAt: 1, _id: 1 }).lean(), db.model(RegisterSession).find({ status: 'open' }).lean(),
+      db.model(Register).find(inBranches(business)).sort({ createdAt: 1, _id: 1 }).lean(), db.model(Branch).find().sort({ createdAt: 1, _id: 1 }).lean(), db.model(RegisterSession).find({ status: 'open' }).lean(),
     ]);
     return {
       registers: registers.map(({ _id, name, code, branchId, active, lastOpenedAt }) => {
@@ -27,7 +29,7 @@ export class RegistersService {
           session: session ? { id: session._id, openedAt: session.openedAt.toISOString(), openedBy: session.openedByName } : null,
         };
       }),
-      branches: branches.filter(({ active }) => active).map(({ _id, name }) => ({ id: _id, name })),
+      branches: branches.filter(({ _id, active }) => active && mayUseBranch(business, _id)).map(({ _id, name }) => ({ id: _id, name })),
     };
   }
 
@@ -38,22 +40,23 @@ export class RegistersService {
   }
 
   async update(business: CurrentBusinessInfo, id: string, input: RegisterDto) {
-    const old = await business.db.model(Register).findById(id).lean();
+    const old = await business.db.model(Register).findOne({ _id: id, ...inBranches(business) }).lean();
     if (!old) throw new AppError('NOT_FOUND');
     await this.save(business, id, input, old);
     return this.list(business);
   }
 
   async remove(business: CurrentBusinessInfo, id: string) {
-    const { deletedCount } = await business.db.model(Register).deleteOne({ _id: id, lastOpenedAt: { $exists: false } });
-    if (!deletedCount) throw new AppError((await business.db.model(Register).exists({ _id: id })) ? 'REGISTER_IN_USE' : 'NOT_FOUND');
+    const { deletedCount } = await business.db.model(Register).deleteOne({ _id: id, ...inBranches(business), lastOpenedAt: { $exists: false } });
+    if (!deletedCount) throw new AppError((await business.db.model(Register).exists({ _id: id, ...inBranches(business) })) ? 'REGISTER_IN_USE' : 'NOT_FOUND');
     return this.list(business);
   }
 
-  private async save({ db }: CurrentBusinessInfo, id: string, { name, code, branchId, active }: RegisterDto, old: Register | null) {
+  private async save(business: CurrentBusinessInfo, id: string, { name, code, branchId, active }: RegisterDto, old: Register | null) {
+    const { db } = business;
     const [branch, others] = await Promise.all([db.model(Branch).findOne({ _id: branchId, active: { $ne: false } }).lean(), db.model(Register).find({ branchId, _id: { $ne: id } }).lean()]);
     const errors: FieldError[] = [];
-    if (!branch && branchId !== old?.branchId) errors.push({ field: 'branchId', message: 'Select a store' });
+    if ((!branch && branchId !== old?.branchId) || !mayUseBranch(business, branchId)) errors.push({ field: 'branchId', message: 'Select a store' });
     if (old?.lastOpenedAt && branchId !== old.branchId) errors.push({ field: 'branchId', message: 'This register was used already, so it stays in its store' });
     if (others.some((other) => other.name.toLowerCase() === name.toLowerCase())) errors.push({ field: 'name', message: 'Another register of this store has this name' });
     if (others.some((other) => other.code === code)) errors.push({ field: 'code', message: 'Another register of this store has this code' });

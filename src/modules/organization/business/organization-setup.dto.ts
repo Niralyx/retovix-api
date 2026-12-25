@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PERMISSIONS } from '../access/permissions';
 import {
   IsIn, IsInt, IsISO31661Alpha2, IsISO4217CurrencyCode, IsNotEmpty, IsOptional, IsPhoneNumber, IsString, IsTimeZone, Matches, Max, MaxLength, Min, Validate,
   type ValidationArguments, ValidatorConstraint, type ValidatorConstraintInterface,
@@ -137,6 +138,8 @@ export class MyOrganizationView {
   @ApiProperty({ example: 'Grocery & Departmental Store' }) businessTypeLabel: string;
   @ApiProperty({ enum: TENANT_STATUSES }) status: TenantStatus;
   @ApiProperty({ example: 'Owner' }) role: string;
+  @ApiProperty({ enum: Object.keys(PERMISSIONS), isArray: true, description: 'What you may do there' }) permissions: string[];
+  @ApiProperty({ description: 'You may use every store' }) allBranches: boolean;
   @ApiProperty() isDefault: boolean;
   @ApiProperty({ example: 'IN' }) country: string;
   @ApiProperty({ example: 'Tamil Nadu' }) state: string;
@@ -151,5 +154,5 @@ export class MyOrganizationView {
 
 export class MyOrganizationsView {
   @ApiProperty({ type: [MyOrganizationView] }) tenants: MyOrganizationView[];
-  @ApiProperty({ type: [Object], description: 'Empty until staff invitations are built' }) pendingInvitations: object[];
+  @ApiProperty({ type: [Object], description: 'Always empty: an invitation is opened with its emailed link' }) pendingInvitations: object[];
 }

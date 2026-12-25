@@ -15,7 +15,8 @@ export class SignupChoices {
 export class User extends BaseRecord {
   @Prop({ type: String, required: true }) email: string;
   @Prop({ type: String, required: true }) name: string;
-  @Prop({ type: String, required: true }) phone: string;
+  /** Empty for invited staff, until they add it. */
+  @Prop({ type: String, default: '' }) phone: string;
   @Prop({ type: String, required: true, select: false }) passwordHash: string;
   @Prop({ type: Date, required: true }) emailVerifiedAt: Date;
   @Prop({ type: Date, required: true }) termsAcceptedAt: Date;

@@ -4,6 +4,7 @@ import { checkRequestKey } from '../../common/http/request-key';
 import { currencyDigits, fitsCurrency, fromMinor, toMinor } from '../../common/utils/money';
 import { newId } from '../../common/utils/uuid';
 import { Branch, Settings, Staff } from '../../database/tenant.schemas';
+import { inBranches } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import type { CashMoveDto, CloseRegisterDto, SessionPageView, SessionQueryDto, SessionRowView, SessionView } from './registers.dto';
 import { Register, RegisterSession } from './registers.schemas';
@@ -15,7 +16,7 @@ const PAGE = 25;
 export class RegisterSessionsService {
   async list(business: CurrentBusinessInfo, { registerId, status, page }: SessionQueryDto): Promise<SessionPageView> {
     const sessions = business.db.model(RegisterSession);
-    const filter = { ...(registerId && { registerId }), ...(status !== 'all' && { status }) };
+    const filter = { ...inBranches(business), ...(registerId && { registerId }), ...(status !== 'all' && { status }) };
     const [total, found, digits] = await Promise.all([sessions.countDocuments(filter), sessions.find(filter).sort({ openedAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(), this.digits(business)]);
     return { items: found.map((one) => row(one, digits)), total, page, pageSize: PAGE };
   }
@@ -36,7 +37,7 @@ export class RegisterSessionsService {
     try {
       await db.transaction(async (session) => {
         const now = new Date();
-        const register = await db.model(Register).findOneAndUpdate({ _id: registerId }, { $set: { lastOpenedAt: now } }, { session }).lean();
+        const register = await db.model(Register).findOneAndUpdate({ _id: registerId, ...inBranches(business) }, { $set: { lastOpenedAt: now } }, { session }).lean();
         if (!register) throw new AppError('NOT_FOUND');
         if (!register.active) throw new AppError('REGISTER_INACTIVE');
         const { branchId, name } = register;
@@ -55,7 +56,7 @@ export class RegisterSessionsService {
     const requestKey = checkRequestKey(key);
     const [amountMinor, byName] = await Promise.all([this.minor(business, 'amount', amount), this.nameOf(business, userId)]);
     await db.transaction(async (session) => {
-      const current = await db.model(RegisterSession).findById(id, null, { session }).lean();
+      const current = await db.model(RegisterSession).findOne({ _id: id, ...inBranches(business) }, null, { session }).lean();
       if (!current) throw new AppError('NOT_FOUND');
       if (current.moves.some((move) => move.key === requestKey)) return;
       if (current.status !== 'open') throw new AppError('REGISTER_NOT_OPEN');
@@ -70,7 +71,7 @@ export class RegisterSessionsService {
     const { db } = business;
     const [countedMinor, closedByName] = await Promise.all([this.minor(business, 'countedCash', countedCash), this.nameOf(business, userId)]);
     await db.transaction(async (session) => {
-      const current = await db.model(RegisterSession).findById(id, null, { session }).lean();
+      const current = await db.model(RegisterSession).findOne({ _id: id, ...inBranches(business) }, null, { session }).lean();
       if (!current) throw new AppError('NOT_FOUND');
       if (current.status !== 'open') throw new AppError('REGISTER_NOT_OPEN');
       await db.model(RegisterSession).updateOne({ _id: id }, { $set: { status: 'closed', closedAt: new Date(), closedByName, countedMinor, expectedMinor: expectedCash(current), note } }, { session });
@@ -78,8 +79,8 @@ export class RegisterSessionsService {
     return this.view(business, id);
   }
 
-  private async find({ db }: CurrentBusinessInfo, id: string) {
-    const session = await db.model(RegisterSession).findById(id).lean();
+  private async find(business: CurrentBusinessInfo, id: string) {
+    const session = await business.db.model(RegisterSession).findOne({ _id: id, ...inBranches(business) }).lean();
     if (!session) throw new AppError('NOT_FOUND');
     return session;
   }

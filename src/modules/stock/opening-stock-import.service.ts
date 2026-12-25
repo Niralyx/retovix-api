@@ -27,6 +27,8 @@ const hasStock = (balance: StockBalance | null | undefined) => Boolean(balance &
 @Injectable()
 export class OpeningStockImport implements ImportHandler, OnModuleInit {
   readonly module = 'opening_stock';
+  readonly permission = 'stock.manage';
+  readonly allBranches = true;
   readonly setupStep = 'stock';
 
   constructor(private readonly handlers: ImportHandlers, private readonly items: StockItemsService) {}

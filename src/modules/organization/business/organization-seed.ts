@@ -4,10 +4,9 @@ import type { BaseRecord } from '../../../database/base.schema';
 import type { TenantDatabase } from '../../../database/tenant-databases.service';
 import { Branch, Role, Settings, Staff, TaxRate, Unit } from '../../../database/tenant.schemas';
 import type { User } from '../account/organization-user.schema';
+import { ROLE_CODES, ROLES } from '../access/permissions';
 import { findBusinessType } from './business-types';
 import type { Tenant } from '../access/organization.schemas';
-
-const ROLES = ['Owner', 'Manager', 'Cashier', 'Inventory', 'Accountant'].map((name) => ({ code: name.toLowerCase(), name }));
 
 const UNITS = [
   { code: 'piece', name: 'Piece', decimals: 0 }, { code: 'box', name: 'Box', decimals: 0 }, { code: 'pack', name: 'Pack', decimals: 0 },
@@ -32,10 +31,10 @@ export async function seedStartingData(db: TenantDatabase, tenant: Tenant, owner
     code: 'MAIN', name: 'Main Branch', businessType: tenant.businessType, phone, address, taxNumber: gstin,
     modules: findBusinessType(tenant.vertical, tenant.businessType)?.modules ?? [],
   }]);
-  await addMissing(db.model(Role), 'code', ROLES);
+  await addMissing(db.model(Role), 'code', ROLE_CODES.map((code) => ({ code, name: ROLES[code].name })));
   await addMissing(db.model(Unit), 'code', UNITS);
   await addMissing(db.model(TaxRate), 'code', address.country === 'IN' ? [NO_TAX, ...GST] : [NO_TAX]);
-  await addMissing(db.model(Staff), 'userId', [{ userId: owner._id, name: owner.name, roles: ['owner'], allBranches: true }]);
+  await addMissing(db.model(Staff), 'userId', [{ userId: owner._id, name: owner.name }]);
 }
 
 async function addMissing<T extends BaseRecord>(model: Model<T>, key: keyof T & string, records: Partial<T>[]) {

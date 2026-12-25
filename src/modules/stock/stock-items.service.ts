@@ -4,6 +4,7 @@ import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Branch, Settings, Unit } from '../../database/tenant.schemas';
 import { Product, ProductVariant } from '../items/items.schemas';
 import { inOrder, ItemsService } from '../items/items.service';
+import { type BranchLimit, mayUseBranch, requireBranch } from '../organization/access/branch-access';
 import type { OpenBusiness } from '../organization/onboarding/setup-progress';
 import { mulDiv } from './stock-ledger';
 import type { StockOptionsView, StockPageView, StockQueryDto } from './stock.dto';
@@ -28,13 +29,14 @@ export interface StockItem {
 export class StockItemsService {
   constructor(private readonly items: ItemsService) {}
 
-  async options(business: OpenBusiness): Promise<StockOptionsView> {
+  async options(business: OpenBusiness & BranchLimit): Promise<StockOptionsView> {
     const [branches, { timezone }] = await Promise.all([business.db.model(Branch).find({ active: { $ne: false } }).sort({ createdAt: 1, _id: 1 }).lean(), this.settings(business)]);
-    return { branches: branches.map(({ _id, name }) => ({ id: _id, name })), today: today(timezone) };
+    return { branches: branches.filter(({ _id }) => mayUseBranch(business, _id)).map(({ _id, name }) => ({ id: _id, name })), today: today(timezone) };
   }
 
   /** For choosing an item. A search for one SKU or barcode finds only that variant. */
-  async list(business: OpenBusiness, { branchId, search, page }: StockQueryDto): Promise<StockPageView> {
+  async list(business: OpenBusiness & BranchLimit, { branchId, search, page }: StockQueryDto): Promise<StockPageView> {
+    requireBranch(business, branchId);
     const { db } = business;
     const filter = { active: true, tracked: true, ...(search && await this.items.matching(db, search)) };
     const [total, products, { currency }] = await Promise.all([

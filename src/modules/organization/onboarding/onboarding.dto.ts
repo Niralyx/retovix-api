@@ -11,7 +11,6 @@ import { UNIT_CODES } from '../business/organization-seed';
 /** Field names are the ones of the setup forms, so errors appear below the right field. */
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const STAFF_ROLES = ['Manager', 'Cashier', 'Inventory staff', 'Accountant'];
 export const SKIPPABLE_STEPS = [4, 6, 7, 8];
 
 export class SetupAddress {
@@ -111,20 +110,6 @@ export class EmailSenderDto {
   fromEmail: string;
 }
 
-export class StaffInvite {
-  @ApiProperty({ example: 'cashier@sivamart.in' }) @LowerCase() @MaxLength(254) @IsEmail({}, { message: 'Enter a valid email' })
-  email: string;
-  @ApiProperty({ enum: STAFF_ROLES }) @IsIn(STAFF_ROLES, { message: 'Select a role' })
-  role: string;
-  @ApiProperty({ example: 'Chennai Main' }) @Trim() @IsString() @MaxLength(100) @IsNotEmpty({ message: 'Enter branch' })
-  branchName: string;
-}
-
-export class StaffInvitesDto {
-  @ApiProperty({ type: [StaffInvite] }) @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => StaffInvite)
-  invites: StaffInvite[];
-}
-
 export class SkipStepDto {
   @ApiProperty({ enum: SKIPPABLE_STEPS }) @IsIn(SKIPPABLE_STEPS, { message: 'This step cannot be skipped' })
   step: number;
@@ -171,5 +156,4 @@ export class OnboardingView {
   @ApiProperty({ type: [ModuleView] }) modules: ModuleView[];
   @ApiProperty({ type: CatalogDto }) catalog: CatalogDto;
   @ApiProperty({ type: EmailSenderDto }) emailSender: EmailSenderDto;
-  @ApiProperty({ type: StaffInvitesDto }) staffInvites: StaffInvitesDto;
 }

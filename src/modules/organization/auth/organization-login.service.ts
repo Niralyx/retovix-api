@@ -28,6 +28,12 @@ export class OrganizationLoginService {
   ) {}
 
   async login({ email, password, remember = false }: LoginDto, device: Device) {
+    const user = await this.checkPassword(email, password, device);
+    return this.sessions.start(user._id, remember, device);
+  }
+
+  /** Answers with the account. Counts wrong passwords and locks the address for a while. */
+  async checkPassword(email: string, password: string, device: Device) {
     const user = await this.users.findOne({ email }).select('+passwordHash');
     // Written as failed first, then counted: many attempts at once cannot pass the limit.
     const attempt = await this.logins.create({ email, userId: user?._id ?? null, result: 'failed', ...device });
@@ -42,7 +48,7 @@ export class OrganizationLoginService {
     }
     await this.logins.updateOne({ _id: attempt._id }, { $set: { result: 'success' } });
     await this.clearFailures(email);
-    return this.sessions.start(user._id, remember, device);
+    return user;
   }
 
   /** The same work and the same answer whether or not the account exists. */

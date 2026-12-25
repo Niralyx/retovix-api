@@ -19,7 +19,7 @@ export class OrganizationAccessService {
     if (!tenant) throw new AppError('NOT_FOUND');
     if (tenant.status === 'suspended' || tenant.status === 'archived') throw new AppError('ORGANIZATION_SUSPENDED');
     if (tenant.status !== 'active') throw new AppError('ORGANIZATION_NOT_READY');
-    return { tenant, role: member.role };
+    return { tenant, role: member.role, branchIds: member.branchIds ?? null };
   }
 
   async requireOwner(userId: string, tenantId: string) {
