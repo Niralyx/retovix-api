@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
+import { checkRequestKey } from '../../common/http/request-key';
 import { newId } from '../../common/utils/uuid';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Staff } from '../../database/tenant.schemas';
@@ -25,8 +26,8 @@ export class ImportsService {
     return this.handlers.get(module).check(db, keys, names);
   }
 
-  async start({ tenant, db }: CurrentBusinessInfo, userId: string, requestKey: string | undefined, details: ImportDetailsDto, lines: ImportLine[]): Promise<ImportView> {
-    if (!requestKey || requestKey.length < 8 || requestKey.length > 100) throw new AppError('IDEMPOTENCY_KEY_REQUIRED');
+  async start({ tenant, db }: CurrentBusinessInfo, userId: string, key: string | undefined, details: ImportDetailsDto, lines: ImportLine[]): Promise<ImportView> {
+    const requestKey = checkRequestKey(key);
     const before = await db.model(Import).findOne({ requestKey });
     if (before) return this.view(db, before._id);
 

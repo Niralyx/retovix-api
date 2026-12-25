@@ -46,7 +46,7 @@ export class ImportJobService implements OnModuleInit {
     if (job.status === 'done') return undefined;
     await db.model(Import).updateOne({ _id: importId }, { $set: { status: 'running' } });
     const handler = this.handlers.get(job.module);
-    const save = await handler.open({ tenant, db }, { duplicates: job.duplicates, createNames: job.createNames });
+    const save = await handler.open({ tenant, db }, { importId, duplicates: job.duplicates, createNames: job.createNames });
 
     const finish = (results: LineResult[], session?: ClientSession) => this.finish(db, importId, results, session);
     let counted = Date.now();

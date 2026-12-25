@@ -163,6 +163,7 @@ export class ItemRowView {
   @ApiProperty({ description: 'Name of the unit' }) unit: string;
   @ApiProperty({ ...NULLABLE, description: 'With variants the lowest one' }) sellingPrice: number | null;
   @ApiProperty({ ...NULLABLE, description: 'With variants the lowest one' }) costPrice: number | null;
+  @ApiProperty({ ...NULLABLE, description: 'In all stores and variants. Null: stock is not tracked' }) onHand: number | null;
   @ApiProperty({ type: String, nullable: true, description: 'Small front picture as a data URL' }) thumbnail: string | null;
 }
 

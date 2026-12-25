@@ -50,7 +50,7 @@ export class ItemsController {
   }
 
   @Delete('items/:id')
-  @Endpoint({ summary: 'Delete an item', message: 'Item deleted.', business, description: 'With its variants and pictures.' })
+  @Endpoint({ summary: 'Delete an item', message: 'Item deleted.', business, errors: ['ITEM_HAS_STOCK'], description: 'With its variants and pictures. One with a stock history can only become inactive.' })
   remove(@CurrentBusiness() current: CurrentBusinessInfo, @Param('id') id: string) {
     return this.items.remove(current, id);
   }

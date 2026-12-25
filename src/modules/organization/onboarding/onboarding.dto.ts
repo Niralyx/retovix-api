@@ -92,22 +92,6 @@ export class CatalogDto {
   starterProducts: StarterProduct[];
 }
 
-export class OpeningStockItem {
-  @ApiProperty({ example: 'BAK-101', description: 'SKU of a product from step 3' }) @Trim() @IsString() @IsNotEmpty({ message: 'Enter SKU' })
-  sku: string;
-  @ApiProperty({ example: 'Butter Croissant' }) @Trim() @IsString() @MaxLength(150) @IsNotEmpty({ message: 'Enter product name' })
-  name: string;
-  @ApiProperty({ example: 40 }) @IsNumber({ maxDecimalPlaces: 3 }, { message: 'Enter quantity' }) @Min(0) @Max(1e9)
-  quantity: number;
-  @ApiProperty({ example: 28 }) @IsNumber({ maxDecimalPlaces: 3 }, { message: 'Enter unit cost' }) @Min(0) @Max(1e9)
-  unitCost: number;
-}
-
-export class OpeningStockDto {
-  @ApiProperty({ type: [OpeningStockItem] }) @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => OpeningStockItem)
-  items: OpeningStockItem[];
-}
-
 const customServer = (dto: EmailSenderDto) => dto.mode === 'custom';
 
 export class EmailSenderDto {
@@ -186,7 +170,6 @@ export class OnboardingView {
   @ApiProperty({ type: BranchDto }) branch: BranchDto;
   @ApiProperty({ type: [ModuleView] }) modules: ModuleView[];
   @ApiProperty({ type: CatalogDto }) catalog: CatalogDto;
-  @ApiProperty({ type: OpeningStockDto }) openingStock: OpeningStockDto;
   @ApiProperty({ type: EmailSenderDto }) emailSender: EmailSenderDto;
   @ApiProperty({ type: StaffInvitesDto }) staffInvites: StaffInvitesDto;
 }

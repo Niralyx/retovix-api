@@ -38,6 +38,9 @@ export const ERRORS = {
   DEFAULT_TAX_IN_USE: { status: 409, message: 'This is the default tax. Choose another default tax first.' },
   // Items
   NAME_IN_USE: { status: 409, message: 'Items use this. Change those items first.' },
+  ITEM_HAS_STOCK: { status: 409, message: 'This item has a stock history, so it cannot be deleted. Mark it as inactive instead.' },
+  // Stock
+  STOCK_ALREADY_USED: { status: 409, message: 'Some of this stock is already gone, so it cannot be undone. Make a new adjustment instead.' },
   // Imports
   IMPORT_UNDO_NOT_POSSIBLE: { status: 409, message: 'This import cannot be undone. That is possible for 7 days, once it has ended.' },
   // Plan and billing

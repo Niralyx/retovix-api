@@ -5,11 +5,12 @@ import { ItemsModule } from './modules/items/items.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { MailModule } from './modules/mail/mail.module';
 import { OrganizationModule } from './modules/organization/organization.module';
+import { StockModule } from './modules/stock/stock.module';
 
 /** Everything that has background jobs or collections, without the HTTP server. */
 @Module({})
 export class WorkerModule {
   static forRoot(env: Env): DynamicModule {
-    return { module: WorkerModule, imports: [DatabaseModule.forRoot(env), JobsModule, MailModule, OrganizationModule, ItemsModule] };
+    return { module: WorkerModule, imports: [DatabaseModule.forRoot(env), JobsModule, MailModule, OrganizationModule, ItemsModule, StockModule] };
   }
 }

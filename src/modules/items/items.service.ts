@@ -9,6 +9,8 @@ import { Settings, TaxRate, Unit } from '../../database/tenant.schemas';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { Tenant } from '../organization/access/organization.schemas';
 import { saveStep } from '../organization/onboarding/setup-progress';
+import { variantsWithHistory } from '../stock/stock-ledger';
+import { StockBalance } from '../stock/stock.schemas';
 import { ItemImagesService } from './item-images.service';
 import { ItemListsService } from './item-lists.service';
 import { type ItemDto, type ItemPageView, type ItemQueryDto, type ItemView, MAX_IMAGES } from './items.dto';
@@ -43,11 +45,12 @@ export class ItemsService {
       this.digits({ tenant, db }),
     ]);
     const ids = products.map(({ _id }) => _id);
-    const [variants, categories, units, thumbnails] = await Promise.all([
+    const [variants, categories, units, thumbnails, stock] = await Promise.all([
       db.model(ProductVariant).find({ productId: { $in: ids } }, { productId: 1, sku: 1, sellingMinor: 1, costMinor: 1 }).lean(),
       this.lists.names(db, 'categories', products.map(({ categoryId }) => categoryId)), db.model(Unit).find().lean(), this.images.thumbnails(db, ids),
+      db.model(StockBalance).find({ productId: { $in: ids } }, { productId: 1, onHandMilli: 1 }).lean(),
     ]);
-    const items = products.map(({ _id, name, kind, active, categoryId, unitCode, attributes, sellingMinor, costMinor }) => {
+    const items = products.map(({ _id, name, kind, active, tracked, categoryId, unitCode, attributes, sellingMinor, costMinor }) => {
       const own = variants.filter(({ productId }) => productId === _id);
       const lowest = (all: (number | null)[]) => {
         const prices = all.filter((minor) => minor !== null);
@@ -57,6 +60,7 @@ export class ItemsService {
         id: _id, name, kind, active, category: categories.get(categoryId) ?? '', unit: units.find(({ code }) => code === unitCode)?.name ?? '',
         sku: attributes.length ? '' : (own[0]?.sku ?? ''), variantsCount: attributes.length ? own.length : 0,
         sellingPrice: lowest(own.map((variant) => variant.sellingMinor ?? sellingMinor)), costPrice: lowest(own.map((variant) => variant.costMinor ?? costMinor)),
+        onHand: tracked ? stock.reduce((sum, { productId, onHandMilli }) => (productId === _id ? sum + onHandMilli : sum), 0) / 1000 : null,
         thumbnail: thumbnails.get(_id) ?? null,
       };
     });
@@ -72,14 +76,13 @@ export class ItemsService {
     ]);
     const money = (minor: number | null) => (minor === null ? null : fromMinor(minor, digits));
     const attributes = product.attributes.map(({ name, options }) => ({ name, options: [...options] }));
-    const place = ({ options }: ProductVariant) => options.reduce((sum, option, i) => sum * 1000 + (attributes[i]?.options.indexOf(option) ?? 0), 0);
     const [single] = variants;
     const { name, kind, active, description, forSale, salesAccount, salesDescription, hsnCode, forPurchase, purchaseAccount, purchaseDescription, tracked, inventoryAccount, valuation, returnable } = product;
     const { length, width, height, unit, weight, weightUnit } = product.size;
     return {
       id, name, kind, active, description, images, attributes,
       category: category.get(product.categoryId) ?? null, brand: brand.get(product.brandId) ?? null, manufacturer: manufacturer.get(product.manufacturerId) ?? null, unit: product.unitCode || null,
-      variants: attributes.length ? variants.sort((a, b) => place(a) - place(b)).map((v) => ({ id: v._id, options: v.options, sku: v.sku, sellingPrice: money(v.sellingMinor), costPrice: money(v.costMinor), identifiers: { ean: v.ean, upc: v.upc, isbn: v.isbn, mpn: v.mpn } })) : [],
+      variants: attributes.length ? inOrder(variants, attributes).map((v) => ({ id: v._id, options: v.options, sku: v.sku, sellingPrice: money(v.sellingMinor), costPrice: money(v.costMinor), identifiers: { ean: v.ean, upc: v.upc, isbn: v.isbn, mpn: v.mpn } })) : [],
       sku: attributes.length ? '' : (single?.sku ?? ''),
       identifiers: attributes.length || !single ? { ean: '', upc: '', isbn: '', mpn: '' } : { ean: single.ean, upc: single.upc, isbn: single.isbn, mpn: single.mpn },
       forSale, sellingPrice: money(product.sellingMinor), mrp: money(product.mrpMinor), salesAccount, salesDescription, taxRateId: product.taxRateId || null, hsnCode,
@@ -107,10 +110,12 @@ export class ItemsService {
     return this.view(business, id);
   }
 
-  /** Nothing refers to items yet. Stock and sales have to refuse this for items they use. */
+  /** Refused once stock was counted. Sales will need stock first, or have to refuse it too. */
   async remove({ db }: Business, id: string) {
     await this.find(db, id);
     await db.transaction(async (session) => {
+      const variantIds = await db.model(ProductVariant).distinct('_id', { productId: id }).session(session);
+      if ((await variantsWithHistory(db, variantIds, session)).size) throw new AppError('ITEM_HAS_STOCK');
       await db.model(Product).deleteOne({ _id: id }, { session });
       await db.model(ProductVariant).deleteMany({ productId: id }, { session });
       await this.images.remove(db, [id], session);
@@ -140,6 +145,7 @@ export class ItemsService {
     const repeated = repeatedText(variants.flatMap(codes));
     if (repeated) throw AppError.onField('VALIDATION_FAILED', 'variants', `Two variants have the barcode ${repeated}`);
     await this.requireFreeCodes(db, id, variants);
+    if (saved.length) await this.keepCounted(db, saved, variants, goods, tracked);
 
     const [categoryId, brandId, manufacturerId, unitCode] = await Promise.all([
       this.lists.idOf(db, 'categories', input.category), this.lists.idOf(db, 'brands', goods ? input.brand : null), this.lists.idOf(db, 'manufacturers', goods ? input.manufacturer : null),
@@ -179,6 +185,16 @@ export class ItemsService {
     }
   }
 
+  /** What has a stock history stays countable. */
+  private async keepCounted(db: TenantDatabase, saved: ProductVariant[], variants: VariantInput[], goods: boolean, tracked: boolean) {
+    const counted = await variantsWithHistory(db, saved.map(({ _id }) => _id));
+    if (!counted.size) return;
+    if (!goods) throw AppError.onField('VALIDATION_FAILED', 'kind', 'This item has a stock history, so it cannot become a service');
+    if (!tracked) throw AppError.onField('VALIDATION_FAILED', 'tracked', 'This item has a stock history, so its stock must stay tracked');
+    const gone = saved.find(({ _id, options }) => counted.has(_id) && !variants.some((variant) => optionsKey(variant.options) === optionsKey(options)));
+    if (gone) throw AppError.onField('VALIDATION_FAILED', 'variants', gone.options.length ? `${gone.options.join(' / ')} has a stock history, so it must stay` : 'This item has a stock history, so it cannot get variants. Add a new item for them.');
+  }
+
   private async requireFreeCodes(db: TenantDatabase, id: string, variants: VariantInput[]) {
     const single = variants.length === 1 && !variants[0]?.options.length;
     const skus = variants.flatMap(({ sku }) => (sku ? [sku.toLowerCase()] : []));
@@ -203,7 +219,8 @@ export class ItemsService {
     return (await db.model(TaxRate).exists({ _id: taxRateId, active: { $ne: false } })) ? [] : [{ field: 'taxRateId', message: 'Select an active tax' }];
   }
 
-  private async matching(db: TenantDatabase, search: string) {
+  /** Items by name, SKU or barcode. */
+  async matching(db: TenantDatabase, search: string) {
     const text = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const variants = await db.model(ProductVariant).find({ $or: [{ skuKey: new RegExp(`^${text.toLowerCase()}`) }, { barcodes: search.toUpperCase() }] }, { productId: 1 }).limit(500).lean();
     return { $or: [{ name: new RegExp(text, 'i') }, { _id: { $in: variants.map(({ productId }) => productId) } }] };
@@ -220,6 +237,11 @@ export class ItemsService {
   }
 }
 
+/** In the order of the options: S, M, L. */
+export function inOrder<T extends Pick<ProductVariant, 'options'>>(variants: T[], attributes: Product['attributes']) {
+  const place = ({ options }: T) => options.reduce((sum, option, i) => sum * 1000 + (attributes[i]?.options.indexOf(option) ?? 0), 0);
+  return [...variants].sort((a, b) => place(a) - place(b));
+}
 const codes = ({ ean, upc, isbn }: VariantInput) => [...new Set([ean, upc, isbn].filter(Boolean))];
 const repeatedText = (texts: string[]) => texts.find((text, i) => texts.indexOf(text) !== i);
 export const optionsKey = (options: string[]) => JSON.stringify(options.map((option) => option.toLowerCase()));

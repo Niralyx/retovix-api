@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Endpoint } from '../../../common/http/endpoint';
 import { CurrentBusiness, type CurrentBusinessInfo } from '../access/business.guard';
 import {
-  BranchDto, BusinessDetailsDto, CatalogDto, EmailSenderDto, ModulesDto, OnboardingView, OpeningStockDto, SkipStepDto, StaffInvitesDto,
+  BranchDto, BusinessDetailsDto, CatalogDto, EmailSenderDto, ModulesDto, OnboardingView, SkipStepDto, StaffInvitesDto,
 } from './onboarding.dto';
 import { OnboardingService } from './onboarding.service';
 import { SETUP_STEPS, type SetupStep } from './setup-progress';
@@ -46,11 +46,6 @@ export class OnboardingController {
   @Save('catalog', 'Step 3: categories and first products', 'Kept as a draft until the catalogue is built.')
   catalog(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: CatalogDto) {
     return this.onboarding.saveCatalog(business, body);
-  }
-
-  @Save('opening-stock', 'Step 4: opening stock', 'Kept as a draft until stock is built.')
-  openingStock(@CurrentBusiness() business: CurrentBusinessInfo, @Body() body: OpeningStockDto) {
-    return this.onboarding.saveOpeningStock(business, body);
   }
 
   @Save('email-sender', 'Email sender', 'Not a step of the setup. Has no password yet, so emails still use the platform server.')

@@ -8,6 +8,7 @@ import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Settings } from '../../database/tenant.schemas';
 import { type Finish, ImportHandlers, type ImportHandler, type ImportLine, type ImportOptions, type ImportValues, type LineResult } from '../imports/import-handlers';
 import type { OpenBusiness } from '../organization/onboarding/setup-progress';
+import { variantsWithHistory } from '../stock/stock-ledger';
 import { ItemImagesService } from './item-images.service';
 import { ItemListsService } from './item-lists.service';
 import { ItemDto, type ItemList, type ItemVariantDto, type ItemView } from './items.dto';
@@ -66,7 +67,9 @@ export class ItemImport implements ImportHandler, OnModuleInit {
     return (lines: ImportLine[], finish: Finish) => this.save(business, options, shared, lines, finish);
   }
 
-  async undo(db: TenantDatabase, recordIds: string[], session: ClientSession) {
+  async undo(db: TenantDatabase, addedIds: string[], session: ClientSession) {
+    const kept = await variantsWithHistory(db, addedIds, session);
+    const recordIds = addedIds.filter((id) => !kept.has(id));
     const variants = db.model(ProductVariant);
     const added = await variants.find({ _id: { $in: recordIds } }, { productId: 1 }, { session }).lean();
     const productIds = [...new Set(added.map(({ productId }) => productId))];
@@ -81,8 +84,7 @@ export class ItemImport implements ImportHandler, OnModuleInit {
       const used = attributes.map(({ name, options }, i) => ({ name, options: options.filter((option) => own.some((variant) => variant.options[i] === option)) }));
       await db.model(Product).updateOne({ _id: id }, { $set: { attributes: used } }, { session });
     }
-    // Nothing uses items yet. Stock and sales have to name here the ones that must stay.
-    return [];
+    return [...kept];
   }
 
   private async save(business: OpenBusiness, { duplicates, createNames }: ImportOptions, shared: Shared, lines: ImportLine[], finish: Finish) {

@@ -20,6 +20,8 @@ export interface LineResult {
   recordId?: string;
 }
 export interface ImportOptions {
+  /** For records that point to where they came from. */
+  importId: string;
   /** `skip` leaves records alone that exist already. */
   duplicates: 'skip' | 'overwrite';
   /** Fields whose new names, such as a category, may be created. Other new names are left out. */

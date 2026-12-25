@@ -8,5 +8,5 @@ import { ItemsController } from './items.controller';
 import { ItemsService } from './items.service';
 
 /** What a shop sells: items with their variants, pictures, categories, brands and manufacturers. */
-@Module({ imports: [OrganizationAccessModule, ImportsModule], controllers: [ItemsController], providers: [ItemsService, ItemListsService, ItemImagesService, ItemImport] })
+@Module({ imports: [OrganizationAccessModule, ImportsModule], controllers: [ItemsController], providers: [ItemsService, ItemListsService, ItemImagesService, ItemImport], exports: [ItemsService] })
 export class ItemsModule {}
