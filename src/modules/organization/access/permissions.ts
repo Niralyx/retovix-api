@@ -15,6 +15,7 @@ export const PERMISSIONS = {
   'customer.view': 'See customers and what they bought',
   'customer.add': 'Add customers',
   'customer.manage': 'Change and delete customers',
+  'report.view': 'See sales, item and tax reports',
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -27,7 +28,7 @@ export const ROLES: Record<RoleCode, { name: string; description: string; permis
   manager: { name: 'Manager', description: 'Runs the store: items, stock, billing, refunds and staff.', permissions: ALL.filter((one) => one !== 'business.manage') },
   cashier: { name: 'Cashier', description: 'Bills at a register. Sees no cost prices, pays no refunds and cancels no bills.', permissions: ['item.view', 'stock.view', 'pos.use', 'sale.view', 'customer.view', 'customer.add'] },
   inventory: { name: 'Inventory', description: 'Looks after items and stock.', permissions: ['item.view', 'item.manage', 'cost.view', 'stock.view', 'stock.manage'] },
-  accountant: { name: 'Accountant', description: 'Sees items, stock, invoices, customers and closings, and changes nothing.', permissions: ['item.view', 'cost.view', 'stock.view', 'sale.view', 'customer.view'] },
+  accountant: { name: 'Accountant', description: 'Sees items, stock, invoices, customers, closings and reports, and changes nothing.', permissions: ['item.view', 'cost.view', 'stock.view', 'sale.view', 'customer.view', 'report.view'] },
 };
 
 /** An unknown role may do nothing. */

@@ -55,6 +55,7 @@
 | Billing: items, scan, quote, checkout (`/tenant/pos/…`) and bills (`/tenant/sales`) | Built and tested |
 | Returns and refunds with credit notes (`/tenant/sales/:id/returns`, `/tenant/returns`) | Built and tested |
 | Customers (`/tenant/customers`), on bills and credit notes | Built and tested |
+| Reports (`/tenant/reports`): sales, items, tax | Built and tested |
 | Bills on hold (`/tenant/pos/held`), cancelling (`/tenant/sales/:id/cancel`), rounding (`/tenant/billing-settings`) | Built and tested |
 | Plans, 15-day trial, plan change (`/organizations/:id/subscription`) | Built and tested; no online payment yet |
 | Swagger for every endpoint, one response shape | Built and tested |

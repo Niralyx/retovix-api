@@ -128,6 +128,7 @@ it('a cashier bills, but sees no costs, pays no refunds and changes nothing', as
   const refused: [Parameters<Call>[0], string][] = [
     ['get', '/staff'], ['get', '/roles'], ['get', '/onboarding'], ['get', '/gst-settings'], ['get', '/stock/adjustments'], ['get', '/imports?module=items'], ['post', '/items'], ['delete', `/items/${shop.itemIds[0]}`],
     ['post', '/registers'], ['post', '/tax-rates'], ['post', '/stock/adjustments'], ['post', `/sales/${sale.id}/returns`], ['post', `/sales/${sale.id}/returns/quote`],
+    ['get', '/reports/options'], ['get', `/reports/sales?from=${shop.today}&to=${shop.today}`], ['get', `/reports/items?from=${shop.today}&to=${shop.today}`], ['get', `/reports/tax?from=${shop.today}&to=${shop.today}`],
     ['put', '/customers/x'], ['delete', '/customers/x'],
     ['post', `/sales/${sale.id}/cancel`], ['get', '/billing-settings'], ['put', '/billing-settings'],
   ];
@@ -188,6 +189,14 @@ it('a person of one store sees nothing of another', async () => {
   const { call } = await join(shop, 'manager', [second]);
 
   expect((await call('get', '/registers').expect(200)).body.data).toMatchObject({ registers: [], branches: [{ id: second }] });
+  const days = `from=${shop.today}&to=${shop.today}`;
+  expect((await call('get', '/reports/options').expect(200)).body.data.stores).toMatchObject([{ id: second }]);
+  expect((await call('get', `/reports/sales?${days}`).expect(200)).body.data).toMatchObject({ totals: { bills: 0, net: 0 }, days: [], payments: [] });
+  expect((await call('get', `/reports/items?${days}`).expect(200)).body.data).toEqual({ items: [], total: 0 });
+  expect((await call('get', `/reports/tax?${days}`).expect(200)).body.data).toMatchObject({ totals: { tax: 0 }, rates: [], hsn: [] });
+  for (const report of ['sales', 'items', 'tax']) expect(wrong((await call('get', `/reports/${report}?${days}&branchId=${first}`).expect(400)).body)).toEqual({ branchId: 'Select a store' });
+  expect((await shop.call('get', `/reports/sales?${days}&branchId=${first}`).expect(200)).body.data.totals).toMatchObject({ bills: 1, net: total });
+  expect((await shop.call('get', `/reports/sales?${days}&branchId=${second}`).expect(200)).body.data.totals.bills).toBe(0);
   expect((await call('get', '/stock/options').expect(200)).body.data.branches).toMatchObject([{ id: second }]);
   expect((await call('get', '/items').expect(200)).body.data.items.map(({ onHand }: { onHand: number }) => onHand)).toEqual([null, 0, 0]);
   const totals = await Promise.all(['/sales', '/returns', '/register-sessions', '/stock/adjustments'].map(async (path) => (await call('get', path).expect(200)).body.data.total));
