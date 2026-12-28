@@ -46,7 +46,7 @@ export function Endpoint(options: EndpointOptions) {
     ...(options.public ? [] : (['UNAUTHENTICATED'] as const)),
     ...(cookie ? (['WRONG_ORIGIN'] as const) : []),
     ...(business ? (['NO_BUSINESS_OPEN', 'NOT_FOUND', 'FORBIDDEN', 'ORGANIZATION_NOT_READY', 'ORGANIZATION_SUSPENDED'] as const) : []),
-    ...(plan ? (['PLAN_FEATURE_MISSING'] as const) : []),
+    ...(plan ? (['PLAN_FEATURE_MISSING', 'PAYMENT_REQUIRED'] as const) : []),
     'TOO_MANY_REQUESTS', 'INTERNAL_ERROR',
   ];
   const model = Array.isArray(data) ? data[0] : data;

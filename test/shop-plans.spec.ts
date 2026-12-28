@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { TrialNoticesService } from '../src/modules/organization/billing/trial-notices.service';
 import { startApp, type TestApp } from './app';
 import { openShop } from './shop';
 
@@ -77,4 +78,51 @@ it('refuses a smaller plan until the stores and people fit, and an invitation wi
   const late = await t.post('/invitations/accept', { token: await linkToken(), name: 'Mala', password: 'Mango-river-42', terms: true }).expect(409);
   expect(late.body.code).toBe('PLAN_PEOPLE_FULL');
   expect((await shop.call('get', '/staff').expect(200)).body.data).toMatchObject({ places: { used: 3, most: 2 } });
+});
+
+const HOUR = 3_600_000;
+const setTrial = (tenantId: string, hours: number) => t.connection.collection('subscriptions').updateOne({ tenantId }, { $set: { plan: 'professional', status: 'trialing', trialEndsAt: new Date(Date.now() + hours * HOUR) } });
+
+it('closes the paid parts when the trial has ended, and never the counter or the data', async () => {
+  const shop = await openShop(t);
+  await shop.call('post', '/staff/invitations', invites(1)).expect(201);
+  const token = await linkToken();
+  await setTrial(shop.id, -1);
+  for (const path of REPORTS) expect((await shop.call('get', path).expect(402)).body.code).toBe('PAYMENT_REQUIRED');
+  expect((await shop.call('post', '/imports', {}).expect(402)).body.code).toBe('PAYMENT_REQUIRED');
+  expect((await shop.call('post', '/staff/invitations', invites(1)).expect(402)).body.code).toBe('PAYMENT_REQUIRED');
+  for (const path of ['/items', '/registers', '/customers', '/stock/adjustments', '/export', '/export/bills', '/staff', '/imports?module=items']) await shop.call('get', path).expect(200);
+  // Invited before the end: that person still has the place.
+  await t.post('/invitations/accept', { token, name: 'Ravi', password: 'Mango-river-42', terms: true }).expect(200);
+  const view = await t.get(`/organizations/${shop.id}/subscription`, shop.token).expect(200);
+  expect(view.body.data).toMatchObject({ status: 'trial_ended', features: ['roles'] });
+  await setPlan(shop.id, 'professional');
+  for (const path of REPORTS) await shop.call('get', path).expect(200);
+});
+
+it('emails the owner before the trial ends, each time once, and again when the end moves', async () => {
+  const shop = await openShop(t);
+  const service = t.app.get(TrialNoticesService);
+  const subjects = async () => {
+    // Two workers at the same moment.
+    await Promise.all([service.sendDue(), service.sendDue()]);
+    return (await t.emails()).map(({ subject }) => subject);
+  };
+  expect(await subjects()).toEqual([]);
+  await setTrial(shop.id, 70);
+  expect(await subjects()).toEqual(['The free trial ends soon: Siva Mart']);
+  expect(await subjects()).toEqual([]);
+  await t.connection.collection('subscriptions').updateOne({ tenantId: shop.id }, { $set: { 'trialNotice.kind': 'last_day' } });
+  expect(await subjects()).toEqual([]);
+  await setTrial(shop.id, 20);
+  await service.sendDue();
+  const [mail] = await t.emails();
+  expect(mail?.subject).toBe('Last day of the free trial: Siva Mart');
+  expect(mail?.text).toContain('Billing, returns, items, stock and customers go on working');
+  expect(mail?.text).toContain('http://localhost:3600/contact');
+  expect(mail?.text).toContain(`http://localhost:5173/organization/billing/${shop.id}`);
+  for (const hours of [-1, 100]) { await setTrial(shop.id, hours); expect(await subjects()).toEqual([]); }
+  await setTrial(shop.id, 20);
+  await t.connection.collection<{ _id: string }>('tenants').updateOne({ _id: shop.id }, { $set: { status: 'suspended' } });
+  expect(await subjects()).toEqual([]);
 });

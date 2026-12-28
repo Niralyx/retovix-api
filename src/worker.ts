@@ -4,6 +4,7 @@ import { readEnv } from './config/load-env-file';
 import { HeartbeatService } from './modules/alerts/heartbeat.service';
 import { JobRunner } from './modules/jobs/job-runner';
 import { MailService } from './modules/mail/mail.service';
+import { TrialNoticesService } from './modules/organization/billing/trial-notices.service';
 import { WorkerModule } from './worker.module';
 
 async function start() {
@@ -12,6 +13,7 @@ async function start() {
   app.enableShutdownHooks();
   app.get(JobRunner).start();
   app.get(HeartbeatService).start();
+  app.get(TrialNoticesService).start();
   await app.get(MailService).check();
 }
 

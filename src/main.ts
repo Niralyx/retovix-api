@@ -8,6 +8,7 @@ import { readEnv } from './config/load-env-file';
 import { ensureIndexes } from './database/ensure-indexes';
 import { JobRunner } from './modules/jobs/job-runner';
 import { MailService } from './modules/mail/mail.service';
+import { TrialNoticesService } from './modules/organization/billing/trial-notices.service';
 import { ReleasesService } from './modules/releases/releases.service';
 import { setupApp } from './setup-app';
 
@@ -24,6 +25,7 @@ async function start() {
   if (!env.production) {
     // One command is enough while developing. In production the worker is its own process.
     app.get(JobRunner).start();
+    app.get(TrialNoticesService).start();
     await app.get(MailService).check();
     new Logger('Start').log(`API http://localhost:${env.port}/v1  Swagger http://localhost:${env.port}/docs`);
   }

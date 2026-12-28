@@ -7,7 +7,7 @@ import { OrganizationAccessService } from '../access/organization-access.service
 import { Membership, type Tenant } from '../access/organization.schemas';
 import type { ChangePlanDto, PlanView, SubscriptionView } from './organization-billing.dto';
 import { Subscription } from './organization-subscription.schema';
-import { type BillingCycle, CURRENCY, fits, type Plan, planOf, PLANS, priceOf, TRIAL_DAYS } from './plans';
+import { type BillingCycle, CURRENCY, featuresOf, fits, type Plan, planOf, PLANS, priceOf, TRIAL_DAYS } from './plans';
 
 const DAY = 86_400_000;
 const LONGEST_TRIAL_DAYS = 366;
@@ -53,9 +53,9 @@ export class OrganizationBillingService {
     return toView(changed, tenant);
   }
 
-  /** What the plan of a business gives. */
+  /** What the plan of a business gives now. */
   async limits(tenantId: string) {
-    return planOf((await this.subscriptions.findOne({ tenantId }).orFail().lean()).plan);
+    return limitsOf(await this.subscriptions.findOne({ tenantId }).orFail().lean());
   }
 
   /** Members and open invitations: an invited person has a place already. */
@@ -66,7 +66,8 @@ export class OrganizationBillingService {
 
   /** Before `count` people are invited. Changes the subscription, so that two at the same moment wait for each other. */
   async takePlaces(tenantId: string, count: number, session: ClientSession) {
-    const { maxPeople } = await this.locked(tenantId, session);
+    const { maxPeople, trialEnded } = await this.locked(tenantId, session);
+    if (trialEnded) throw new AppError('PAYMENT_REQUIRED');
     if (!fits(await this.people(tenantId, session) + count, maxPeople)) throw new AppError('PLAN_PEOPLE_FULL');
   }
 
@@ -77,7 +78,7 @@ export class OrganizationBillingService {
   }
 
   private async locked(tenantId: string, session: ClientSession) {
-    return planOf((await this.subscriptions.findOneAndUpdate({ tenantId }, { $set: { updatedAt: new Date() } }, { session }).orFail().lean()).plan);
+    return limitsOf(await this.subscriptions.findOneAndUpdate({ tenantId }, { $set: { updatedAt: new Date() } }, { session }).orFail().lean());
   }
 
   /** By our team, in its transaction. Answers with what was changed, in words. */
@@ -131,18 +132,26 @@ function inWords({ plan, billing, status, trialEndsAt }: Pick<Subscription, 'pla
   return `${name} ${billing}, ${status === 'trialing' ? `trial until ${day}` : 'paid'}`;
 }
 
+const hasEnded = ({ status, trialEndsAt }: Pick<Subscription, 'status' | 'trialEndsAt'>) => status === 'trialing' && (!trialEndsAt || trialEndsAt.getTime() <= Date.now());
+
+function limitsOf(subscription: Subscription) {
+  const trialEnded = hasEnded(subscription);
+  return { ...planOf(subscription.plan), features: featuresOf(subscription.plan, trialEnded), trialEnded };
+}
+
 /** The trial starts with the first paid plan and never starts again. */
 function stateFor(plan: Plan, trialEndsAt: Date | null) {
   if (plan === 'free') return { status: 'active' as const, trialEndsAt };
   return { status: 'trialing' as const, trialEndsAt: trialEndsAt ?? new Date(Date.now() + TRIAL_DAYS * DAY) };
 }
 
-function toView({ tenantId, plan, billing, status, trialEndsAt }: Subscription, { branchesCount }: Pick<Tenant, 'branchesCount'>): SubscriptionView {
+function toView(subscription: Subscription, { branchesCount }: Pick<Tenant, 'branchesCount'>): SubscriptionView {
+  const { tenantId, plan, billing, status, trialEndsAt } = subscription;
   const left = status === 'trialing' && trialEndsAt ? Math.max(0, Math.ceil((trialEndsAt.getTime() - Date.now()) / DAY)) : 0;
   const { name, perMonthMinor, perPeriodMinor } = priceOf(plan, billing, branchesCount);
-  const { maxStores, maxPeople, features } = planOf(plan);
+  const { maxStores, maxPeople, features, trialEnded } = limitsOf(subscription);
   return {
-    tenantId, plan, planName: name, billing, status: status === 'trialing' && !left ? 'trial_ended' : status,
+    tenantId, plan, planName: name, billing, status: trialEnded ? 'trial_ended' : status,
     trialEndsAt: status === 'trialing' ? trialEndsAt : null, trialDaysLeft: left,
     locations: branchesCount, currency: CURRENCY, perMonthMinor, perPeriodMinor, maxStores, maxPeople, features,
   };

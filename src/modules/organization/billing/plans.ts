@@ -32,6 +32,10 @@ export function planOf(code: Plan) {
   return plan;
 }
 
+/** These wait for a paid plan once the trial has ended. Billing, stock and the data of a shop never do. */
+const PAID_FEATURES: PlanFeature[] = ['reports', 'imports'];
+export const featuresOf = (code: Plan, trialEnded: boolean) => planOf(code).features.filter((one) => !trialEnded || !PAID_FEATURES.includes(one));
+
 export const fits = (count: number, most: number | null) => most === null || count <= most;
 
 export function priceOf(code: Plan, billing: BillingCycle, locations: number) {

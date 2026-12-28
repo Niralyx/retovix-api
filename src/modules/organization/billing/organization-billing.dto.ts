@@ -15,7 +15,7 @@ export class ChangePlanDto {
 class PlanLimitsView implements PlanLimits {
   @ApiProperty({ type: Number, nullable: true, example: 5, description: 'Most open stores. Null: no limit' }) maxStores: number | null;
   @ApiProperty({ type: Number, nullable: true, example: 25, description: 'Most people, with the owner and open invitations. Null: no limit' }) maxPeople: number | null;
-  @ApiProperty({ enum: PLAN_FEATURES, isArray: true, description: 'Parts of the app that not every plan has' }) features: PlanFeature[];
+  @ApiProperty({ enum: PLAN_FEATURES, isArray: true, description: 'Parts of the app that not every plan has. Reports and imports are missing once the trial has ended' }) features: PlanFeature[];
 }
 
 export class PlanView extends PlanLimitsView {
