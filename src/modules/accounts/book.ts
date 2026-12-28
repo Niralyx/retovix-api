@@ -12,12 +12,16 @@ export interface BookLine {
   account: Ledger | { moneyId: string };
   /** More than 0 is debit, less than 0 is credit. */
   amountMinor: number;
+  /** How bills and refunds were paid. */
+  method?: PaymentMethod;
 }
 /** The lines of an entry add up to 0. */
 export interface BookEntry {
   date: string;
   source: 'opening' | 'bills' | 'returns' | 'closings' | 'expenses' | 'income' | 'transfers';
   lines: BookLine[];
+  /** The expense, income or transfer that it is from. The others are sums of a day. */
+  record?: { id: string; number: string; name: string; categoryId: string | null; /** The day it was reversed. */ isBack: boolean };
 }
 
 interface PaidSum { _id: { day: string; method: PaymentMethod; back: boolean }; amountMinor: number }
@@ -49,28 +53,31 @@ export async function readBook(db: TenantDatabase, { startDate, routes }: Pick<B
     ...fromStart('closedAt', { status: 'closed' }), { $group: { _id: '$day', overMinor: { $sum: { $max: [difference, 0] } }, shortMinor: { $sum: { $min: [difference, 0] } } } },
   ]).session(session);
 
-  const records = await db.model(MoneyRecord).find({ status: { $in: ['approved', 'reversed'] }, date: { $gte: startDate } }, { type: 1, date: 1, accountId: 1, categoryId: 1, amountMinor: 1, reversed: 1 }, { session }).lean();
+  const records = await db.model(MoneyRecord).find({ status: { $in: ['approved', 'reversed'] }, date: { $gte: startDate } }, { type: 1, number: 1, name: 1, date: 1, accountId: 1, categoryId: 1, amountMinor: 1, reversed: 1 }, { session }).sort({ date: 1, _id: 1 }).lean();
   const goods = await db.model(MoneyCategory).distinct('_id', { stock: true }).session(session);
 
-  const transfers = await db.model(MoneyTransfer).find({ date: { $gte: startDate } }, { date: 1, fromId: 1, toId: 1, amountMinor: 1, reversed: 1 }, { session }).lean();
+  const transfers = await db.model(MoneyTransfer).find({ date: { $gte: startDate } }, { number: 1, note: 1, date: 1, fromId: 1, toId: 1, amountMinor: 1, reversed: 1 }, { session }).sort({ date: 1, _id: 1 }).lean();
 
   const accountOn = (day: string, method: PaymentMethod) => {
     const route = routes.findLast(({ from }) => from <= day) ?? routes[0];
     if (!route) throw new Error('The books have no accounts for sales');
     return { moneyId: route[method] };
   };
-  const moneyOf = (day: string, isBack: boolean) => paid.filter(({ _id }) => _id.day === day && _id.back === isBack).map(({ _id, amountMinor }) => ({ account: accountOn(day, _id.method), amountMinor }));
-  const entry = (date: string, source: BookEntry['source'], lines: BookLine[]) => ({ date, source, lines: lines.filter(({ amountMinor }) => amountMinor !== 0) });
+  const moneyOf = (day: string, isBack: boolean) => paid.filter(({ _id }) => _id.day === day && _id.back === isBack).map(({ _id, amountMinor }) => ({ account: accountOn(day, _id.method), amountMinor, method: _id.method })).sort((a, b) => a.method.localeCompare(b.method));
+  const entry = (date: string, source: BookEntry['source'], lines: BookLine[], record?: BookEntry['record']): BookEntry => ({ date, source, lines: lines.filter(({ amountMinor }) => amountMinor !== 0), ...(record && { record }) });
 
-  const recordEntry = (date: string, { type, accountId, categoryId, amountMinor }: Pick<MoneyRecord, 'type' | 'accountId' | 'categoryId' | 'amountMinor'>, isBack: boolean) => {
+  const recordEntry = (date: string, { _id, number, name, type, accountId, categoryId, amountMinor }: Pick<MoneyRecord, '_id' | 'number' | 'name' | 'type' | 'accountId' | 'categoryId' | 'amountMinor'>, isBack: boolean) => {
     const received = (type === 'income') === isBack ? 0 - amountMinor : amountMinor;
     const other = type === 'income' ? 'other_income' : goods.includes(categoryId) ? 'stock_purchases' : 'expenses';
-    return entry(date, type === 'income' ? 'income' : 'expenses', [{ account: { moneyId: accountId }, amountMinor: received }, { account: other, amountMinor: 0 - received }]);
+    return entry(date, type === 'income' ? 'income' : 'expenses', [{ account: { moneyId: accountId }, amountMinor: received }, { account: other, amountMinor: 0 - received }], { id: _id, number, name, categoryId, isBack });
   };
 
   /** Without an account the money is from the owner, or for them. */
   const placeOf = (id: string | null) => (id ? { moneyId: id } : 'owners_money');
-  const move = (date: string, fromId: string | null, toId: string | null, amountMinor: number) => entry(date, 'transfers', [{ account: placeOf(toId), amountMinor }, { account: placeOf(fromId), amountMinor: 0 - amountMinor }]);
+  const move = (date: string, { _id, number, note, fromId, toId, amountMinor }: Pick<MoneyTransfer, '_id' | 'number' | 'note' | 'fromId' | 'toId' | 'amountMinor'>, isBack: boolean) => {
+    const received = isBack ? 0 - amountMinor : amountMinor;
+    return entry(date, 'transfers', [{ account: placeOf(toId), amountMinor: received }, { account: placeOf(fromId), amountMinor: 0 - received }], { id: _id, number, name: note, categoryId: null, isBack });
+  };
 
   return [
     ...accounts.map(({ _id, openedOn, openingMinor }) => entry(openedOn, 'opening', [{ account: { moneyId: _id }, amountMinor: openingMinor }, { account: 'opening_balance', amountMinor: 0 - openingMinor }])),
@@ -82,7 +89,7 @@ export async function readBook(db: TenantDatabase, { startDate, routes }: Pick<B
     ])),
     // A mistake stays on its day, and comes back on the day it was reversed.
     ...records.flatMap((one) => [recordEntry(one.date, one, false), ...(one.reversed ? [recordEntry(one.reversed.date, one, true)] : [])]),
-    ...transfers.flatMap(({ date, fromId, toId, amountMinor, reversed }) => [move(date, fromId, toId, amountMinor), ...(reversed ? [move(reversed.date, toId, fromId, amountMinor)] : [])]),
+    ...transfers.flatMap((one) => [move(one.date, one, false), ...(one.reversed ? [move(one.reversed.date, one, true)] : [])]),
     // Too much and too little on one day stay two lines, so the page shows both.
     ...closed.flatMap(({ _id: day, overMinor, shortMinor }) => [overMinor, shortMinor].map((amountMinor) => entry(day, 'closings', [{ account: accountOn(day, 'cash'), amountMinor }, { account: 'cash_difference', amountMinor: 0 - amountMinor }]))),
   ].filter(({ lines }) => lines.length > 0).sort((a, b) => a.date.localeCompare(b.date));

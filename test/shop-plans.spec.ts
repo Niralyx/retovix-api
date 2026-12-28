@@ -13,6 +13,8 @@ const change = ({ id, token }: Shop, plan: string) => request(t.app.getHttpServe
 let people = 0;
 const invites = (count: number, role = 'cashier') => ({ invites: Array.from({ length: count }, () => ({ email: `plan${++people}@example.com`, role, branchIds: null })) });
 const linkToken = async () => (await t.emails()).map(({ text }) => /invitations\/accept\?token=(\S+)/.exec(text)?.[1]).findLast(Boolean) ?? '';
+/** From the same plan on, but they need accounts. */
+const ACCOUNT_REPORTS = ['/accounts/cash-flow?from=2026-12-01&to=2026-12-02', '/accounts/any/statement?from=2026-12-01&to=2026-12-02'];
 const REPORTS = ['/reports/options', '/reports/sales?from=2026-12-01&to=2026-12-02', '/reports/items?from=2026-12-01&to=2026-12-02', '/reports/tax?from=2026-12-01&to=2026-12-02'];
 
 it('tells everyone what each plan gives', async () => {
@@ -28,9 +30,11 @@ it('opens reports and imports from Standard on, and never locks the data', async
   await setPlan(shop.id, 'free');
   for (const path of REPORTS) expect((await shop.call('get', path).expect(403)).body.code).toBe('PLAN_FEATURE_MISSING');
   for (const path of ['/imports/check', '/imports']) expect((await shop.call('post', path, {}).expect(403)).body.code).toBe('PLAN_FEATURE_MISSING');
+  for (const path of ACCOUNT_REPORTS) expect((await shop.call('get', path).expect(403)).body.code).toBe('PLAN_FEATURE_MISSING');
   for (const path of ['/imports?module=items', '/export', '/export/bills', '/items', '/stock/adjustments']) await shop.call('get', path).expect(200);
   await setPlan(shop.id, 'standard');
   for (const path of REPORTS) await shop.call('get', path).expect(200);
+  for (const path of ACCOUNT_REPORTS) expect((await shop.call('get', path).expect(409)).body.code).toBe('ACCOUNTS_NOT_STARTED');
   expect((await shop.call('post', '/imports/check', {}).expect(400)).body.code).toBe('VALIDATION_FAILED');
 });
 

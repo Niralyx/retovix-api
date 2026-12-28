@@ -11,7 +11,7 @@ import type { CurrentBusinessInfo } from '../organization/access/business.guard'
 import { today } from '../stock/stock-items.service';
 import type { AccountDto, AccountsView, NewAccountDto, SalesRouteDto, StartAccountsDto } from './accounts.dto';
 import { ACCOUNT_KINDS, Books, MoneyAccount, type SalesRoute } from './accounts.schemas';
-import { readBook } from './book';
+import { type BookEntry, readBook } from './book';
 
 const METHODS = ['cash', 'upi', 'card'] as const;
 const uses = ({ cash, upi, card }: SalesRoute, id: string) => [cash, upi, card].includes(id);
@@ -20,29 +20,35 @@ interface Change { books: Books; accounts: MoneyAccount[]; session: ClientSessio
 /** Where the money of the business is, and which account the money of bills goes to. */
 @Injectable()
 export class AccountsService {
-  async list(business: CurrentBusinessInfo): Promise<AccountsView> {
+  /** Everything as it is at one moment. `books` is null before the accounts were started. */
+  async read(business: CurrentBusinessInfo) {
     const { db, tenant } = business;
     const { digits, timezone, now } = await this.settings(business);
     let books: Books | null = null;
     let accounts: MoneyAccount[] = [];
     let firstUsed = new Map<string, string>();
-    const sums = new Map<string, { inMinor: number; outMinor: number }>();
+    let entries: BookEntry[] = [];
     await db.transaction(async (session) => {
-      sums.clear();
       books = await db.model(Books).findById(tenant._id, null, { session }).lean();
       if (!books) return;
       accounts = (await db.model(MoneyAccount).find({}, null, { session }).sort({ createdAt: 1, _id: 1 }).lean()).sort((a, b) => ACCOUNT_KINDS.indexOf(a.kind) - ACCOUNT_KINDS.indexOf(b.kind));
       firstUsed = await firstUses(db, session);
-      for (const { source, lines } of await readBook(db, books, accounts, timezone, session)) {
-        for (const { account, amountMinor } of lines) {
-          if (typeof account === 'string' || source === 'opening') continue;
-          const { inMinor, outMinor } = sums.get(account.moneyId) ?? { inMinor: 0, outMinor: 0 };
-          sums.set(account.moneyId, amountMinor > 0 ? { inMinor: inMinor + amountMinor, outMinor } : { inMinor, outMinor: outMinor - amountMinor });
-        }
-      }
+      entries = await readBook(db, books, accounts, timezone, session);
     });
     // Set inside the transaction, which the compiler does not follow.
-    const found = books as Books | null;
+    return { books: books as Books | null, accounts, entries, firstUsed, digits, now };
+  }
+
+  async list(business: CurrentBusinessInfo): Promise<AccountsView> {
+    const { books: found, accounts, entries, firstUsed, digits, now } = await this.read(business);
+    const sums = new Map<string, { inMinor: number; outMinor: number }>();
+    for (const { source, lines } of entries) {
+      for (const { account, amountMinor } of lines) {
+        if (typeof account === 'string' || source === 'opening') continue;
+        const { inMinor, outMinor } = sums.get(account.moneyId) ?? { inMinor: 0, outMinor: 0 };
+        sums.set(account.moneyId, amountMinor > 0 ? { inMinor: inMinor + amountMinor, outMinor } : { inMinor, outMinor: outMinor - amountMinor });
+      }
+    }
     if (!found) return { today: now, startDate: null, sales: null, accounts: [], total: 0 };
     const balance = ({ _id, openingMinor }: MoneyAccount) => openingMinor + (sums.get(_id)?.inMinor ?? 0) - (sums.get(_id)?.outMinor ?? 0);
     const money = (minor: number) => fromMinor(minor, digits);
