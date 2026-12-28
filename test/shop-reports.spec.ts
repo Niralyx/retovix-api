@@ -89,7 +89,7 @@ it('checks the dates and never mixes up shops', async () => {
   expect({ count: stores.length, today }).toEqual({ count: 1, today: mine.today });
   expect((await other.report('sales')).totals.bills).toBe(0);
   expect((await other.report('sales', mine.today, mine.today, `&branchId=${stores[0].id}`)).totals.bills).toBe(0);
-  for (const report of ['sales', 'items', 'tax']) {
+  for (const report of ['sales', 'items', 'tax', 'profit', 'cashiers']) {
     const ask = async (from: string, to: string) => wrong((await mine.call('get', `/reports/${report}?from=${from}&to=${to}`).expect(400)).body);
     expect(await ask('', '2026-02-30')).toEqual({ from: 'Choose a date', to: 'Choose a date' });
     expect(await ask('2026-12-02', '2026-12-01')).toEqual({ to: 'The last day is before the first one' });

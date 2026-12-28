@@ -51,7 +51,7 @@ export class StockItemsService {
       const exact = own.filter(({ skuKey, barcodes }) => skuKey?.startsWith(text) || barcodes?.includes(search.toUpperCase()));
       return text && !product.name.toLowerCase().includes(text) ? exact : own;
     });
-    const [items, balances] = await Promise.all([this.describe(db, wanted, products), db.model(StockBalance).find({ branchId, variantId: { $in: wanted.map(({ _id }) => _id) } }).lean()]);
+    const [items, balances] = await Promise.all([describeItems(db, wanted, products), db.model(StockBalance).find({ branchId, variantId: { $in: wanted.map(({ _id }) => _id) } }).lean()]);
     const digits = currencyDigits(currency);
     return {
       total, page, pageSize: PAGE,
@@ -67,25 +67,27 @@ export class StockItemsService {
   async find(db: TenantDatabase, variantIds: string[]) {
     const variants = await db.model(ProductVariant).find({ _id: { $in: variantIds } }).lean();
     const products = await db.model(Product).find({ _id: { $in: variants.map(({ productId }) => productId) }, tracked: true }).lean();
-    return new Map((await this.describe(db, variants, products)).map((item) => [item.variantId, item]));
+    return new Map((await describeItems(db, variants, products)).map((item) => [item.variantId, item]));
   }
 
   async settings({ tenant, db }: OpenBusiness) {
     return db.model(Settings).findById(tenant._id).orFail().lean();
   }
+}
 
-  private async describe(db: TenantDatabase, variants: ProductVariant[], products: Product[]): Promise<StockItem[]> {
-    const units = await db.model(Unit).find().lean();
-    return variants.flatMap(({ _id, productId, options, sku, costMinor }) => {
-      const product = products.find((one) => one._id === productId);
-      if (!product) return [];
-      const unit = units.find(({ code }) => code === product.unitCode);
-      return [{
-        variantId: _id, productId, name: options.length ? `${product.name} (${options.join(' / ')})` : product.name, sku,
-        unit: unit?.name ?? '', decimals: unit?.decimals ?? 3, costMinor: costMinor ?? product.costMinor,
-      }];
-    });
-  }
+/** Names and units of variants, in the same order. */
+export async function describeItems(db: TenantDatabase, variants: ProductVariant[], products: Product[]): Promise<StockItem[]> {
+  const units = new Map((await db.model(Unit).find().lean()).map((unit) => [unit.code, unit]));
+  const byId = new Map(products.map((product) => [product._id, product]));
+  return variants.flatMap(({ _id, productId, options, sku, costMinor }) => {
+    const product = byId.get(productId);
+    if (!product) return [];
+    const unit = units.get(product.unitCode ?? '');
+    return [{
+      variantId: _id, productId, name: options.length ? `${product.name} (${options.join(' / ')})` : product.name, sku,
+      unit: unit?.name ?? '', decimals: unit?.decimals ?? 3, costMinor: costMinor ?? product.costMinor,
+    }];
+  });
 }
 
 /** The business day, YYYY-MM-DD. */

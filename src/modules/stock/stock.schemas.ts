@@ -80,6 +80,8 @@ balances.index({ productId: 1 });
 const movements = SchemaFactory.createForClass(StockMovement);
 movements.index({ variantId: 1, branchId: 1, createdAt: 1 });
 movements.index({ refType: 1, refId: 1 });
+// Lost and damaged goods of some days. Bills are not in it, so it stays small.
+movements.index({ date: 1 }, { partialFilterExpression: { refType: 'adjustment' } });
 const adjustments = SchemaFactory.createForClass(StockAdjustment);
 adjustments.index({ number: 1 }, { unique: true });
 adjustments.index({ requestKey: 1 }, { unique: true });

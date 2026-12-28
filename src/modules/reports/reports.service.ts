@@ -1,20 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import type { PipelineStage } from 'mongoose';
-import { AppError } from '../../common/errors/app-error';
 import { groupBy } from '../../common/utils/group-by';
-import { currencyDigits, fromMinor } from '../../common/utils/money';
 import { Branch, Settings } from '../../database/tenant.schemas';
-import { inBranches, mayUseBranch, requireBranch } from '../organization/access/branch-access';
-import type { CurrentBusinessInfo } from '../organization/access/business.guard';
-import { Payment, PAYMENT_METHODS, type PaymentMethod, Sale, SaleReturn } from '../sales/sales.schemas';
+import { mayUseBranch } from '../organization/access/branch-access';
+import { Payment, PAYMENT_METHODS, type PaymentMethod } from '../sales/sales.schemas';
 import { today } from '../stock/stock-items.service';
+import { around, moneyOf, onBoth, onLocalDays, type ReportBusiness, storesOf, sum } from './report-query';
 import type { ItemReportQueryDto, ItemReportView, ReportOptionsView, ReportQueryDto, SalesReportView, TaxReportView } from './reports.dto';
 
-/** The owner console asks too, without being a member. */
-export type ReportBusiness = Pick<CurrentBusinessInfo, 'db' | 'branchIds'> & { tenant: { _id: string } };
-
-const DAY = 86_400_000;
-const MOST_DAYS = 366;
 const MOST_ITEMS = 500;
 
 interface DaySum { _id: string; count: number; totalMinor: number; taxMinor: number; roundingMinor: number }
@@ -54,7 +46,7 @@ export class ReportsService {
 
   async items(business: ReportBusiness, query: ItemReportQueryDto): Promise<ItemReportView> {
     const money = moneyOf((await this.settings(business)).currency);
-    const { sold, back } = await this.onBoth<ItemSum>(business, query, (moment) => [
+    const { sold, back } = await onBoth<ItemSum>(business, query, (moment) => [
       { $sort: { [moment]: 1 } }, { $unwind: '$lines' },
       { $group: { _id: '$lines.variantId', name: { $last: '$lines.name' }, sku: { $last: '$lines.sku' }, unit: { $last: '$lines.unit' }, quantityMilli: { $sum: '$lines.quantityMilli' }, totalMinor: { $sum: '$lines.totalMinor' } } },
     ]);
@@ -72,7 +64,7 @@ export class ReportsService {
     const money = moneyOf((await this.settings(business)).currency);
     const [days, { sold, back }] = await Promise.all([
       this.byDay(business, query),
-      this.onBoth<TaxSum>(business, query, () => [
+      onBoth<TaxSum>(business, query, () => [
         { $unwind: '$lines' },
         { $group: { _id: { hsnCode: '$lines.hsnCode', unit: '$lines.unit', taxName: '$lines.taxName', rateBps: '$lines.rateBps', split: '$taxSplit' }, quantityMilli: { $sum: '$lines.quantityMilli' }, taxableMinor: { $sum: '$lines.taxableMinor' }, taxMinor: { $sum: '$lines.taxMinor' } } },
       ]),
@@ -95,51 +87,19 @@ export class ReportsService {
   }
 
   private byDay(business: ReportBusiness, query: ReportQueryDto) {
-    return this.onBoth<DaySum>(business, query, () => [
+    return onBoth<DaySum>(business, query, () => [
       { $group: { _id: '$date', count: { $sum: 1 }, totalMinor: { $sum: '$totalMinor' }, taxMinor: { $sum: '$taxMinor' }, roundingMinor: { $sum: { $ifNull: ['$roundingMinor', 0] } } } },
     ]);
   }
 
   private async byMethod(business: ReportBusiness, query: ReportQueryDto, timezone: string) {
     return business.db.model(Payment).aggregate<{ _id: PaymentMethod; receivedMinor: number; refundedMinor: number }>([
-      { $match: { ...stores(business, query), receivedAt: around(query), cancelled: { $ne: true } } },
-      { $match: { $expr: { $let: { vars: { day: { $dateToString: { date: '$receivedAt', format: '%Y-%m-%d', timezone } } }, in: { $and: [{ $gte: ['$$day', query.from] }, { $lte: ['$$day', query.to] }] } } } } },
+      { $match: { ...storesOf(business, query), receivedAt: around(query), cancelled: { $ne: true } } }, onLocalDays('receivedAt', query, timezone),
       { $group: { _id: '$method', receivedMinor: { $sum: { $max: ['$amountMinor', 0] } }, refundedMinor: { $sum: { $max: [{ $subtract: [0, '$amountMinor'] }, 0] } } } },
     ]);
-  }
-
-  /** The same question about the bills and about the returns. */
-  private async onBoth<T>(business: ReportBusiness, query: ReportQueryDto, steps: (moment: string) => PipelineStage[]) {
-    const where = { ...stores(business, query), date: { $gte: query.from, $lte: query.to } };
-    const [sold, back] = await Promise.all([
-      business.db.model(Sale).aggregate<T>([{ $match: { ...where, soldAt: around(query), cancelled: null } }, ...steps('soldAt')]),
-      business.db.model(SaleReturn).aggregate<T>([{ $match: { ...where, returnedAt: around(query) } }, ...steps('returnedAt')]),
-    ]);
-    return { sold, back };
   }
 
   private settings({ tenant, db }: ReportBusiness) {
     return db.model(Settings).findById(tenant._id).orFail().lean();
   }
 }
-
-function stores(business: ReportBusiness, { branchId }: ReportQueryDto) {
-  if (!branchId) return inBranches(business);
-  requireBranch(business, branchId);
-  return { branchId };
-}
-
-/** Moments that can belong to these days in any timezone. The day itself decides; this lets the indexes find them. */
-function around({ from, to }: ReportQueryDto) {
-  const [start, end] = [Date.parse(from), Date.parse(to)];
-  if (end < start) throw AppError.onField('VALIDATION_FAILED', 'to', 'The last day is before the first one');
-  if ((end - start) / DAY >= MOST_DAYS) throw AppError.onField('VALIDATION_FAILED', 'to', 'Choose at most one year');
-  return { $gte: new Date(start - DAY), $lt: new Date(end + 2 * DAY) };
-}
-
-const moneyOf = (currency: string) => {
-  const digits = currencyDigits(currency);
-  return (minor: number) => fromMinor(minor, digits);
-};
-
-const sum = <K extends string>(all: Record<K, number>[], key: K) => all.reduce((total, one) => total + one[key], 0);

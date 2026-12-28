@@ -15,7 +15,7 @@ const invites = (count: number, role = 'cashier') => ({ invites: Array.from({ le
 const linkToken = async () => (await t.emails()).map(({ text }) => /invitations\/accept\?token=(\S+)/.exec(text)?.[1]).findLast(Boolean) ?? '';
 /** From the same plan on, but they need accounts. */
 const ACCOUNT_REPORTS = ['/accounts/cash-flow?from=2026-12-01&to=2026-12-02', '/accounts/any/statement?from=2026-12-01&to=2026-12-02', '/accounts/trial-balance?date=2026-12-02', '/accounts/balance-sheet?date=2026-12-02'];
-const REPORTS = ['/reports/options', '/reports/sales?from=2026-12-01&to=2026-12-02', '/reports/items?from=2026-12-01&to=2026-12-02', '/reports/tax?from=2026-12-01&to=2026-12-02'];
+const REPORTS = ['/reports/options', '/reports/sales?from=2026-12-01&to=2026-12-02', '/reports/items?from=2026-12-01&to=2026-12-02', '/reports/tax?from=2026-12-01&to=2026-12-02', '/reports/profit?from=2026-12-01&to=2026-12-02', '/reports/cashiers?from=2026-12-01&to=2026-12-02', '/reports/stock?date=2026-12-02'];
 
 it('tells everyone what each plan gives', async () => {
   const { body } = await t.get('/organization/plans').expect(200);
