@@ -12,6 +12,7 @@ export class PosItemsQueryDto {
   @ApiProperty({ format: 'uuid', description: 'The open register, for the stock of its store' }) @IsUUID() sessionId: string;
   @ApiPropertyOptional({ description: 'Name, SKU or barcode' }) @IsOptional() @Trim() @IsString() @MaxLength(100) search = '';
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() categoryId?: string;
+  @ApiPropertyOptional({ enum: ['true'], description: 'Only what this store sold most often in the last 30 days, best first. Search and category do not count then' }) @IsOptional() @IsIn(['true']) popular?: 'true';
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
 }
 export class PosScanQueryDto {
@@ -102,6 +103,11 @@ export class PosItemView {
   @ApiProperty(NULLABLE) price: number | null;
   @ApiProperty({ ...NULLABLE, description: 'Null: its stock is not counted' }) onHand: number | null;
   @ApiProperty({ type: String, nullable: true }) thumbnail: string | null;
+  @ApiProperty({ format: 'uuid', description: 'Variants with the same one are sizes, colours and so on of one item' }) productId: string;
+  @ApiProperty({ example: 'Shirt' }) productName: string;
+  @ApiProperty({ example: 'M / Red', description: 'Empty for an item without variants' }) option: string;
+  @ApiProperty({ description: 'Empty without one' }) categoryId: string;
+  @ApiProperty({ description: 'At or below its reorder point; without one, 5 or less' }) low: boolean;
 }
 export class PosItemPageView {
   @ApiProperty({ type: [PosItemView] }) items: PosItemView[];
@@ -112,12 +118,14 @@ export class PosItemPageView {
 export class PosCategoryView {
   @ApiProperty({ format: 'uuid' }) id: string;
   @ApiProperty() name: string;
+  @ApiProperty({ description: 'Counts up from 0 in the order they were added, so a new category does not change the colours of the others' }) color: number;
 }
 export class PosView {
   @ApiProperty({ format: 'uuid' }) sessionId: string;
   @ApiProperty() register: string;
   @ApiProperty() branch: string;
   @ApiProperty({ type: [PosCategoryView] }) categories: PosCategoryView[];
+  @ApiProperty({ description: 'There are sales to know the popular items from' }) popular: boolean;
   @ApiProperty({ enum: ['charged', 'no_gstin', 'composition'], description: 'Why a shop in India charges no GST' }) tax: string;
   @ApiProperty({ ...NULLABLE, description: 'The most discount that this person may give, in percent. Null: no limit' }) discountLimit: number | null;
 }
