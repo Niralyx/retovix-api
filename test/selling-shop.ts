@@ -13,7 +13,7 @@ interface Item { variantId: string; name: string; sku: string; onHand: number | 
 
 /** Rice (90/kg, 5%), Soap (45.50, 18%) and a service, 10 of each in stock, with an open register that has 500. Totals are exact, unless `rounding` is asked for. */
 export async function sellingShop(t: TestApp, { gst = true, soap = 10, rounding = false } = {}) {
-  const { id, call, db } = await openShop(t);
+  const { id, token, call, form, db } = await openShop(t);
   if (!rounding) await call('put', '/billing-settings', { roundTotal: false }).expect(200);
   if (gst) await call('put', '/gst-settings', { registered: true, registrationType: 'regular', gstin: '33AABCS1429B1ZS', legalName: 'Siva Foods', tradeName: 'Siva Mart', registeredOn: null }).expect(200);
   const { rates } = (await call('get', '/tax-rates').expect(200)).body.data as { rates: { id: string; ratePercent: number }[] };
@@ -32,5 +32,5 @@ export async function sellingShop(t: TestApp, { gst = true, soap = 10, rounding 
   const pay = (lines: object[], payments: object[], expectedTotal: number, { discount = null as object | null, key = String(randomUUID()), customerId = null as string | null } = {}) =>
     call('post', '/pos/checkout', { sessionId, lines, discount, customerId, payments: payments.map((one) => ({ reference: '', ...one })), expectedTotal }).set('Idempotency-Key', key);
   const onHand = async (sku: string) => (await items()).find((one) => one.sku === sku)?.onHand;
-  return { id, call, db, items, itemIds, line, quote, pay, onHand, sessionId, register, today };
+  return { id, token, call, form, db, items, itemIds, line, quote, pay, onHand, sessionId, register, today };
 }

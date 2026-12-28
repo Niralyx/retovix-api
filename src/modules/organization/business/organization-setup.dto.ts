@@ -127,6 +127,11 @@ export class ProvisioningView {
   @ApiProperty({ type: String, nullable: true, description: 'Set when the status is active' }) dashboardUrl: string | null;
 }
 
+class ReceiptView {
+  @ApiProperty({ enum: [58, 80], description: 'Width of the paper in millimetres' }) paper: number;
+  @ApiProperty({ example: 'Thank you. Please visit again.', description: 'Below the bill. Empty: nothing' }) lastLine: string;
+}
+
 export class MyOrganizationView {
   @ApiProperty({ format: 'uuid', description: 'Membership id' }) id: string;
   @ApiProperty({ format: 'uuid' }) tenantId: string;
@@ -144,6 +149,7 @@ export class MyOrganizationView {
   @ApiProperty({ example: 'IN' }) country: string;
   @ApiProperty({ example: 'Tamil Nadu' }) state: string;
   @ApiProperty({ example: 'INR' }) currency: string;
+  @ApiProperty({ type: ReceiptView }) receipt: ReceiptView;
   @ApiProperty({ type: SubscriptionView }) subscription: SubscriptionView;
   @ApiProperty({ example: 1 }) branchesCount: number;
   @ApiProperty() onboardingCompleted: boolean;

@@ -15,6 +15,15 @@ export class TenantSuspension {
 }
 
 /** One customer company. In the platform database; its own data is in `dbName`. */
+/** How the shop prints. Here and not in its own database, because everyone who opens the shop needs it. */
+@Schema({ _id: false })
+export class ReceiptSettings {
+  /** Width of the paper in millimetres. */
+  @Prop({ type: Number, required: true, enum: [58, 80] }) paper: number;
+  /** Below the bill. Empty: nothing. */
+  @Prop({ type: String, default: '' }) lastLine: string;
+}
+
 @Schema(collection('tenants'))
 export class Tenant extends BaseRecord {
   /** Short number for people and support. */
@@ -43,10 +52,13 @@ export class Tenant extends BaseRecord {
   @Prop({ type: Number, default: 1 }) branchesCount: number;
   @Prop({ type: Boolean, default: false }) onboardingCompleted: boolean;
   @Prop({ type: Number, default: 1 }) onboardingStep: number;
+  /** Missing until it was chosen: see receiptOf(). */
+  @Prop({ type: ReceiptSettings }) receipt?: ReceiptSettings;
   /** Only while the status is `suspended`. */
   @Prop({ type: TenantSuspension, default: null }) suspension?: TenantSuspension | null;
 }
 export type TenantDocument = HydratedDocument<Tenant>;
+export const receiptOf = ({ receipt }: Pick<Tenant, 'receipt'>) => ({ paper: receipt?.paper ?? 80, lastLine: receipt?.lastLine ?? 'Thank you. Please visit again.' });
 export const TenantSchema = SchemaFactory.createForClass(Tenant);
 TenantSchema.index({ slug: 1 }, { unique: true });
 TenantSchema.index({ orgNumber: 1 }, { unique: true });

@@ -17,13 +17,13 @@ it('lets a cashier give only as much discount as the owner allows', async () => 
   const soap = (discount: object | null = null) => [line('SOAP', 2, discount)];
 
   // Nothing changes for a shop that sets no limit.
-  expect((await call('get', '/billing-settings')).body.data).toEqual({ roundTotal: false, discountLimit: null });
+  expect((await call('get', '/billing-settings')).body.data).toMatchObject({ roundTotal: false, discountLimit: null });
   await become('cashier');
   await quote(soap(percent(100))).expect(200);
   await become('owner');
 
   expect(wrong((await limit(101).expect(400)).body)).toEqual({ discountLimit: 'Enter 0 to 100 percent' });
-  expect((await limit(10).expect(200)).body.data).toEqual({ roundTotal: false, discountLimit: 10 });
+  expect((await limit(10).expect(200)).body.data).toMatchObject({ roundTotal: false, discountLimit: 10 });
   // Another change of the preferences keeps it.
   expect((await call('put', '/billing-settings', { roundTotal: false }).expect(200)).body.data.discountLimit).toBe(10);
 

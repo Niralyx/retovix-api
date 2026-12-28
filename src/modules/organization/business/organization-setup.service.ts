@@ -14,7 +14,7 @@ import { findBusinessType } from './business-types';
 import { PROVISION_JOB, PROVISIONING_STEPS, type ProvisionPayload } from './organization-provisioning.service';
 import { dashboardUrl, toSlug } from './organization-slug';
 import { roleOf } from '../access/permissions';
-import { Membership, Tenant } from '../access/organization.schemas';
+import { Membership, receiptOf, Tenant } from '../access/organization.schemas';
 import type { BusinessSetupDto, MyOrganizationsView, ProvisioningView } from './organization-setup.dto';
 
 /** Each one is a real database, so one account must not create them without end. */
@@ -106,7 +106,7 @@ export class OrganizationSetupService {
           id: m._id, tenantId: t._id, orgId: t.orgNumber, slug: t.slug, name: t.name, vertical: t.vertical, businessType: t.businessType,
           businessTypeLabel: findBusinessType(t.vertical, t.businessType)?.label ?? t.businessType,
           status: t.status, role: roleOf(m.role).name, permissions: roleOf(m.role).permissions, allBranches: !m.branchIds, isDefault: m.isDefault,
-          country: t.address.country, state: t.address.state, currency: t.currency,
+          country: t.address.country, state: t.address.state, currency: t.currency, receipt: receiptOf(t),
           subscription: s,
           branchesCount: t.branchesCount, onboardingCompleted: t.onboardingCompleted, onboardingStep: t.onboardingStep,
           createdAt: t.createdAt, dashboardUrl: t.status === 'active' ? dashboardUrl(this.env.webOrigin, t, s.plan) : null,

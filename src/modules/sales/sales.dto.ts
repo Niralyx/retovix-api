@@ -58,6 +58,8 @@ export class BillingSettingsDto {
   @ApiProperty({ description: 'Round the total to a whole rupee, dollar and so on' }) @IsBoolean() roundTotal: boolean;
   @ApiPropertyOptional({ ...NULLABLE, example: 10, description: 'The most that a cashier may give, in percent. Null: no limit. Left out: stays as it is' })
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Enter 0 to 100 percent' }) @Min(0, { message: 'Enter 0 to 100 percent' }) @Max(100, { message: 'Enter 0 to 100 percent' }) discountLimit?: number | null;
+  @ApiPropertyOptional({ enum: [58, 80], description: 'Width of the receipt paper in millimetres. Left out: stays as it is' }) @IsOptional() @IsIn([58, 80], { message: 'Select the paper' }) paper?: number;
+  @ApiPropertyOptional({ example: 'No exchange without this bill.', description: 'Below the bill. Empty: nothing. Left out: stays as it is' }) @IsOptional() @Trim() @IsString() @MaxLength(120) lastLine?: string;
 }
 export class SalesQueryDto extends DaysQueryDto {
   @ApiPropertyOptional({ format: 'uuid', description: 'Only the bills of this customer' }) @IsOptional() @IsUUID() customerId?: string;

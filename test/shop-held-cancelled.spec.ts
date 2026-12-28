@@ -21,7 +21,7 @@ async function shop(options?: Parameters<typeof sellingShop>[1]) {
 
 it('rounds the total to a whole rupee, and leaves the taxes alone', async () => {
   const { call, line, quote, pay } = await shop({ rounding: true });
-  expect((await call('get', '/billing-settings').expect(200)).body.data).toEqual({ roundTotal: true, discountLimit: null });
+  expect((await call('get', '/billing-settings').expect(200)).body.data).toMatchObject({ roundTotal: true, discountLimit: null });
   expect((await quote([line('SOAP', 1)])).body.data).toMatchObject({ subtotal: 45.5, tax: 6.94, rounding: 0.5, total: 46 });
   expect((await quote([line('SOAP', 1, { type: 'amount', value: 0.1 })])).body.data).toMatchObject({ rounding: -0.4, total: 45 });
   expect((await quote([line('SOAP', 2)])).body.data).toMatchObject({ rounding: 0, total: 91 });
@@ -33,7 +33,7 @@ it('rounds the total to a whole rupee, and leaves the taxes alone', async () => 
   const giveBack = async (expectedTotal: number) => (await call('post', `/sales/${data.id}/returns`, { sessionId: (await call('get', '/registers')).body.data.registers[0].session.id, lines: [{ variantId: line('SOAP', 1).variantId, quantity: 1, restock: true }], reason: 'Wrong item', method: 'cash', reference: '', expectedTotal }).set('Idempotency-Key', randomUUID()).expect(201)).body.data;
   expect(await giveBack(46)).toMatchObject({ rounding: 0.5, total: 46, subtotal: 45.5 });
   // A saved bill keeps its rounding when the shop stops to round.
-  expect((await call('put', '/billing-settings', { roundTotal: false }).expect(200)).body.data).toEqual({ roundTotal: false, discountLimit: null });
+  expect((await call('put', '/billing-settings', { roundTotal: false }).expect(200)).body.data).toMatchObject({ roundTotal: false, discountLimit: null });
   expect(await giveBack(45)).toMatchObject({ rounding: -0.5 });
   expect(await giveBack(46)).toMatchObject({ rounding: 0.5 });
   expect((await call('get', `/sales/${data.id}`)).body.data).toMatchObject({ rounding: 0.5, total: 137 });

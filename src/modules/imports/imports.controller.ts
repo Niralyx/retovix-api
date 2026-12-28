@@ -11,7 +11,7 @@ import { ImportsService } from './imports.service';
 import { readCheck, readJson, readLines, type UploadedJson } from './read-upload';
 
 /** The module of the import decides which of them is needed. */
-const manage: Permission[] = ['item.manage', 'stock.manage'];
+const manage: Permission[] = ['item.manage', 'stock.manage', 'customer.manage'];
 /** As files, because other requests may only be small. They are read after sign-in was checked. */
 const limits = { fileSize: 30 * 1024 * 1024, files: 1 };
 

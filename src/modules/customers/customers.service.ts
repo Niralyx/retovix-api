@@ -50,7 +50,7 @@ export class CustomersService {
 
   private async save<T>({ tenant, db }: CurrentBusinessInfo, id: string, { phone, taxNumber }: CustomerDto, write: () => Promise<T>) {
     const { address } = await db.model(Settings).findById(tenant._id).orFail().lean();
-    if (taxNumber && address.country === 'IN' && !GSTIN.test(taxNumber)) throw AppError.onField('VALIDATION_FAILED', 'taxNumber', 'Enter a valid 15 digit GSTIN number');
+    checkTaxNumber(address.country, taxNumber);
     try {
       return await write();
     } catch (error) {
@@ -75,6 +75,10 @@ export class CustomersService {
       return { id: _id, name, phone, taxNumber, address, bills: sum?.bills ?? 0, spent: fromMinor(sum?.spentMinor ?? 0, digits), lastBillAt: sum?.last.toISOString() ?? null };
     });
   }
+}
+
+export function checkTaxNumber(country: string, taxNumber: string) {
+  if (taxNumber && country === 'IN' && !GSTIN.test(taxNumber)) throw AppError.onField('VALIDATION_FAILED', 'taxNumber', 'Enter a valid 15 digit GSTIN number');
 }
 
 function matching(search: string) {
