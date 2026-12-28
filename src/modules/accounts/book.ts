@@ -55,6 +55,7 @@ export async function readBook(db: TenantDatabase, { startDate, routes }: Pick<B
 
   const records = await db.model(MoneyRecord).find({ status: { $in: ['approved', 'reversed'] }, date: { $gte: startDate } }, { type: 1, number: 1, name: 1, date: 1, accountId: 1, categoryId: 1, amountMinor: 1, reversed: 1 }, { session }).sort({ date: 1, _id: 1 }).lean();
   const goods = await db.model(MoneyCategory).distinct('_id', { stock: true }).session(session);
+  const taxPaid = await db.model(MoneyCategory).distinct('_id', { tax: true }).session(session);
 
   const transfers = await db.model(MoneyTransfer).find({ date: { $gte: startDate } }, { number: 1, note: 1, date: 1, fromId: 1, toId: 1, amountMinor: 1, reversed: 1 }, { session }).sort({ date: 1, _id: 1 }).lean();
 
@@ -68,7 +69,7 @@ export async function readBook(db: TenantDatabase, { startDate, routes }: Pick<B
 
   const recordEntry = (date: string, { _id, number, name, type, accountId, categoryId, amountMinor }: Pick<MoneyRecord, '_id' | 'number' | 'name' | 'type' | 'accountId' | 'categoryId' | 'amountMinor'>, isBack: boolean) => {
     const received = (type === 'income') === isBack ? 0 - amountMinor : amountMinor;
-    const other = type === 'income' ? 'other_income' : goods.includes(categoryId) ? 'stock_purchases' : 'expenses';
+    const other = type === 'income' ? 'other_income' : goods.includes(categoryId) ? 'stock_purchases' : taxPaid.includes(categoryId) ? 'tax' : 'expenses';
     return entry(date, type === 'income' ? 'income' : 'expenses', [{ account: { moneyId: accountId }, amountMinor: received }, { account: other, amountMinor: 0 - received }], { id: _id, number, name, categoryId, isBack });
   };
 

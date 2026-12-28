@@ -17,9 +17,11 @@ const FIRST: Record<RecordType, [name: string, description: string][]> = {
   ],
 };
 const STOCK_PURCHASE = ['Stock Purchase', 'Goods that you buy to sell'] as const;
+const GST_PAYMENT = ['GST Payment', 'GST of your bills that you pay to the government'] as const;
 const sameName = { locale: 'en', strength: 2 } as const;
 const nameTaken = () => AppError.onField('VALIDATION_FAILED', 'name', 'This name is already in the list');
-const orNameTaken = (error: unknown): never => { throw (error as { code?: unknown }).code === 11000 ? nameTaken() : error; };
+const isTaken = (error: unknown) => (error as { code?: unknown }).code === 11000;
+const orNameTaken = (error: unknown): never => { throw isTaken(error) ? nameTaken() : error; };
 
 @Injectable()
 export class MoneyCategoriesService {
@@ -27,14 +29,20 @@ export class MoneyCategoriesService {
   async all(db: TenantDatabase, type: RecordType) {
     const find = () => db.model(MoneyCategory).find({ type }).collation(sameName).sort({ name: 1 }).lean();
     const found = await find();
-    if (found.length) return found;
+    if (found.length) {
+      if (type === 'income' || found.some(({ tax }) => tax)) return found;
+      // Shops that began before there was one.
+      await db.model(MoneyCategory).updateOne({ type, name: GST_PAYMENT[0] }, { $set: { tax: true, active: true }, $setOnInsert: { _id: newId(), description: GST_PAYMENT[1], stock: false } }, { upsert: true, collation: sameName })
+        .catch((error: unknown) => { if (!isTaken(error)) throw error; });
+      return find();
+    }
     const counter = { _id: `money_categories:${type}` };
     await db.model(Counter).updateOne(counter, { $setOnInsert: { last: 0 } }, { upsert: true, setDefaultsOnInsert: false });
     await db.transaction(async (session) => {
       const { last } = await db.model(Counter).findOneAndUpdate(counter, { $inc: { last: 1 } }, { session, returnDocument: 'after' }).orFail();
       if (last > 1) return;
-      const usual = FIRST[type].map(([name, description]) => ({ name, description, stock: false }));
-      const fixed = type === 'expense' ? [{ name: STOCK_PURCHASE[0], description: STOCK_PURCHASE[1], stock: true }] : [];
+      const usual = FIRST[type].map(([name, description]) => ({ name, description, stock: false, tax: false }));
+      const fixed = type === 'expense' ? [{ name: STOCK_PURCHASE[0], description: STOCK_PURCHASE[1], stock: true, tax: false }, { name: GST_PAYMENT[0], description: GST_PAYMENT[1], stock: false, tax: true }] : [];
       await db.model(MoneyCategory).insertMany([...usual, ...fixed].map((one) => ({ _id: newId(), type, active: true, ...one })), { session });
     });
     return find();
@@ -42,7 +50,7 @@ export class MoneyCategoriesService {
 
   async list(db: TenantDatabase, type: RecordType): Promise<MoneyCategoriesView> {
     const [categories, used] = await Promise.all([this.all(db, type), db.model(MoneyRecord).aggregate<{ _id: string; records: number }>([{ $match: { type } }, { $group: { _id: '$categoryId', records: { $sum: 1 } } }])]);
-    return { categories: categories.map(({ _id, name, description, active, stock }) => ({ id: _id, name, description, active, stock, records: used.find((one) => one._id === _id)?.records ?? 0 })) };
+    return { categories: categories.map(({ _id, name, description, active, stock, tax = false }) => ({ id: _id, name, description, active, stock, tax, records: used.find((one) => one._id === _id)?.records ?? 0 })) };
   }
 
   async create(db: TenantDatabase, type: RecordType, input: MoneyCategoryDto) {
@@ -69,7 +77,7 @@ export class MoneyCategoriesService {
   private async own(db: TenantDatabase, type: RecordType, id: string) {
     const category = await db.model(MoneyCategory).findOne({ _id: id, type }).lean();
     if (!category) throw new AppError('NOT_FOUND');
-    if (category.stock) throw new AppError('MONEY_CATEGORY_FIXED');
+    if (category.stock || category.tax) throw new AppError('MONEY_CATEGORY_FIXED');
   }
 
   private async checkName(db: TenantDatabase, type: RecordType, name: string, id: string) {

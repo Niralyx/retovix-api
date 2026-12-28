@@ -88,13 +88,13 @@ it('has its own categories, people and sheets of the data download', async () =>
   expect(await names('/income-categories')).toHaveLength(10);
   // The same name may be in both lists.
   await call('post', '/income-categories', { name: 'Rent', description: '', active: true }).expect(201);
-  expect(await names('/expense-categories')).toHaveLength(16);
+  expect(await names('/expense-categories')).toHaveLength(17);
   await call('delete', `/expense-categories/${category('Commission')}`).expect(404);
   await call('delete', `/income-categories/${category('Commission')}`).expect(200);
 
   await saved();
   const lists = (await call('get', '/export').expect(200)).body.data.lists as { id: string; records: number }[];
-  expect(Object.fromEntries(lists.filter(({ id }) => /expense|income/.test(id)).map(({ id, records }) => [id, records]))).toEqual({ 'expense-categories': 16, expenses: 0, 'income-categories': 10, income: 1 });
+  expect(Object.fromEntries(lists.filter(({ id }) => /expense|income/.test(id)).map(({ id, records }) => [id, records]))).toEqual({ 'expense-categories': 17, expenses: 0, 'income-categories': 10, income: 1 });
   expect((await call('get', '/export/income').expect(200)).body.data.rows.map((row: unknown[]) => [row[0], row[3], row[5]])).toEqual([['INC-00001', 'Interest', 750.5]]);
 
   for (const role of ['cashier', 'inventory']) {

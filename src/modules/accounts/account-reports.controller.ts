@@ -4,6 +4,8 @@ import { Endpoint } from '../../common/http/endpoint';
 import { CurrentBusiness, type CurrentBusinessInfo } from '../organization/access/business.guard';
 import type { Permission } from '../organization/access/permissions';
 import { AccountDaysDto, CashFlowView, StatementQueryDto, StatementView } from './account-reports.dto';
+import { BalanceDayDto, BalanceSheetView, TrialBalanceView } from './balance-reports.dto';
+import { BalanceReportsService } from './balance-reports.service';
 import { AccountReportsService } from './account-reports.service';
 
 const business: Permission[] = ['account.manage'];
@@ -11,7 +13,7 @@ const business: Permission[] = ['account.manage'];
 @ApiTags('24. Shop: accounts')
 @Controller('tenant/accounts')
 export class AccountReportsController {
-  constructor(private readonly reports: AccountReportsService) {}
+  constructor(private readonly reports: AccountReportsService, private readonly balances: BalanceReportsService) {}
 
   @Get('cash-flow')
   @Endpoint({
@@ -20,6 +22,24 @@ export class AccountReportsController {
   })
   cashFlow(@CurrentBusiness() current: CurrentBusinessInfo, @Query() query: AccountDaysDto) {
     return this.reports.cashFlow(current, query);
+  }
+
+  @Get('trial-balance')
+  @Endpoint({
+    summary: 'Trial balance on one day', message: 'Trial balance loaded.', data: TrialBalanceView, business, plan: 'reports', errors: ['VALIDATION_FAILED', 'ACCOUNTS_NOT_STARTED', 'ACCOUNTS_ALL_STORES'],
+    description: 'Since the start date. Both totals are always equal. The stock of that day is not a part of it, only named.',
+  })
+  trialBalance(@CurrentBusiness() current: CurrentBusinessInfo, @Query() { date }: BalanceDayDto) {
+    return this.balances.trialBalance(current, date);
+  }
+
+  @Get('balance-sheet')
+  @Endpoint({
+    summary: 'Balance sheet on one day', message: 'Balance sheet loaded.', data: BalanceSheetView, business, plan: 'reports', errors: ['VALIDATION_FAILED', 'ACCOUNTS_NOT_STARTED', 'ACCOUNTS_ALL_STORES'],
+    description: 'What the business has is always what it owes and the share of the owner together. Goods cost: stock at the start and goods bought, minus the stock of that day.',
+  })
+  balanceSheet(@CurrentBusiness() current: CurrentBusinessInfo, @Query() { date }: BalanceDayDto) {
+    return this.balances.balanceSheet(current, date);
   }
 
   @Get(':id/statement')

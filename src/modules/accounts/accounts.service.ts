@@ -20,23 +20,25 @@ interface Change { books: Books; accounts: MoneyAccount[]; session: ClientSessio
 /** Where the money of the business is, and which account the money of bills goes to. */
 @Injectable()
 export class AccountsService {
-  /** Everything as it is at one moment. `books` is null before the accounts were started. */
-  async read(business: CurrentBusinessInfo) {
+  /** Everything as it is at one moment. `books` is null before the accounts were started. `also` reads more at the same moment. */
+  async read<T = null>(business: CurrentBusinessInfo, also?: (books: Books, session: ClientSession) => Promise<T>) {
     const { db, tenant } = business;
     const { digits, timezone, now } = await this.settings(business);
     let books: Books | null = null;
     let accounts: MoneyAccount[] = [];
     let firstUsed = new Map<string, string>();
     let entries: BookEntry[] = [];
+    let more: T | null = null;
     await db.transaction(async (session) => {
       books = await db.model(Books).findById(tenant._id, null, { session }).lean();
       if (!books) return;
       accounts = (await db.model(MoneyAccount).find({}, null, { session }).sort({ createdAt: 1, _id: 1 }).lean()).sort((a, b) => ACCOUNT_KINDS.indexOf(a.kind) - ACCOUNT_KINDS.indexOf(b.kind));
       firstUsed = await firstUses(db, session);
       entries = await readBook(db, books, accounts, timezone, session);
+      if (also) more = await also(books, session);
     });
     // Set inside the transaction, which the compiler does not follow.
-    return { books: books as Books | null, accounts, entries, firstUsed, digits, now };
+    return { books: books as Books | null, more: more as T | null, accounts, entries, firstUsed, digits, now };
   }
 
   async list(business: CurrentBusinessInfo): Promise<AccountsView> {

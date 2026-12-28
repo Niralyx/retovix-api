@@ -80,6 +80,7 @@ export class MoneyCategoryDto {
 export class MoneyCategoryView extends MoneyCategoryDto {
   @ApiProperty({ format: 'uuid' }) id: string;
   @ApiProperty({ description: 'Goods to sell. It cannot be changed or deleted' }) stock: boolean;
+  @ApiProperty({ description: 'GST of bills that is paid. It cannot be changed or deleted' }) tax: boolean;
   @ApiProperty({ description: 'How many use it' }) records: number;
 }
 export class MoneyCategoriesView {
@@ -92,6 +93,7 @@ class NamedView {
 }
 export class CategoryOptionView extends NamedView {
   @ApiProperty() stock: boolean;
+  @ApiProperty({ description: 'GST of bills that is paid: this is not a cost' }) tax: boolean;
   @ApiProperty() active: boolean;
 }
 export class AccountOptionView extends NamedView {

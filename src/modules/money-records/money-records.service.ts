@@ -42,7 +42,7 @@ export class MoneyRecordsService {
     ]);
     return {
       ready: Boolean(books), today: now, stores: branches.filter(({ _id }) => mayUseBranch(business, _id)).map(({ _id, name }) => ({ id: _id, name })),
-      categories: categories.map(({ _id, name, stock, active }) => ({ id: _id, name, stock, active })),
+      categories: categories.map(({ _id, name, stock, tax = false, active }) => ({ id: _id, name, stock, tax, active })),
       accounts: accounts.map(({ _id, name, kind, last4, openedOn }) => ({ id: _id, name, kind, last4, openedOn })),
       registers: sessions.map(({ _id, registerName, branchId, branchName }) => ({ sessionId: _id, name: registerName, branchId, branch: branchName })),
     };

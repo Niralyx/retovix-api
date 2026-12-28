@@ -154,7 +154,8 @@ it('has the usual categories, which can be changed, and deleted while they are n
   const all = async () => (await call('get', '/expense-categories').expect(200)).body.data.categories as MoneyCategoryView[];
   const [first, again] = await Promise.all([all(), all()]);
   expect(again).toEqual(first);
-  expect(first).toHaveLength(16);
+  expect(first).toHaveLength(17);
+  expect(first.filter(({ tax }) => tax)).toMatchObject([{ name: 'GST Payment' }]);
   expect(first.filter(({ stock }) => stock)).toMatchObject([{ name: 'Stock Purchase', records: 0 }]);
   await saved();
 

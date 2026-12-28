@@ -15,6 +15,8 @@ export class MoneyCategory extends BaseRecord {
   @Prop({ type: Boolean, default: true }) active: boolean;
   /** Paying for goods to sell. It lowers the profit when they are sold, not now. There is one, for expenses, and it stays. */
   @Prop({ type: Boolean, default: false }) stock: boolean;
+  /** Paying the GST of bills. It was never money of the shop, so it is no cost. There is one, for expenses, and it stays. */
+  @Prop({ type: Boolean, default: false }) tax: boolean;
 }
 
 @Schema({ _id: false })
