@@ -88,11 +88,11 @@ export class AccountView {
   @ApiProperty() last4: string;
   @ApiProperty() openedOn: string;
   @ApiProperty() openingBalance: number;
-  @ApiProperty({ description: 'Since then: bills, and cash that was too much at a closing' }) moneyIn: number;
+  @ApiProperty({ description: 'Since then: bills, approved income, and cash that was too much at a closing' }) moneyIn: number;
   @ApiProperty({ description: 'Since then: refunds, approved expenses, and cash that was missing at a closing' }) moneyOut: number;
   @ApiProperty() balance: number;
   @ApiProperty() active: boolean;
-  @ApiProperty({ description: 'Bills or expenses used it at some time, so it cannot be deleted' }) used: boolean;
+  @ApiProperty({ description: 'Bills, expenses or income used it at some time, so it cannot be deleted' }) used: boolean;
 }
 export class AccountsView {
   @ApiProperty({ example: '2026-12-28', description: 'In the timezone of the business' }) today: string;

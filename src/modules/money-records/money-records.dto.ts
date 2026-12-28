@@ -11,11 +11,11 @@ const NULLABLE = { nullable: true, type: String } as const;
 export class MoneyRecordDto {
   @ApiProperty({ example: 'Shop rent December' }) @Trim() @IsString() @MaxLength(100) @IsNotEmpty({ message: 'Enter the name' }) name: string;
   @ApiProperty({ format: 'uuid' }) @IsUUID(undefined, { message: 'Choose a category' }) categoryId: string;
-  @ApiProperty({ example: '2026-12-28', description: 'The day it was paid. From a register it is always today' }) @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Choose a date' }) @IsISO8601({ strict: true }, { message: 'Choose a date' }) date: string;
+  @ApiProperty({ example: '2026-12-28', description: 'The day the money moved. With a register it is always today' }) @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Choose a date' }) @IsISO8601({ strict: true }, { message: 'Choose a date' }) date: string;
   @ApiProperty({ example: 25_000 }) @IsNumber({ maxDecimalPlaces: 3 }, { message: 'Enter the amount' }) @Min(0.001, { message: 'Enter the amount' }) @Max(1e9, { message: 'This is too high' }) amount: number;
-  @ApiProperty({ format: 'uuid', description: 'The store it is for. From a register it is the store of the register' }) @IsUUID(undefined, { message: 'Select a store' }) branchId: string;
-  @ApiProperty({ ...NULLABLE, description: 'The account it was paid from. Null: from a register' }) @ValidateIf((dto: MoneyRecordDto) => !dto.sessionId) @IsUUID(undefined, { message: 'Choose what it was paid from' }) accountId: string | null;
-  @ApiProperty({ ...NULLABLE, description: 'The open session of the register it was paid from. The cash leaves its drawer at once' }) @ValidateIf((dto: MoneyRecordDto) => dto.sessionId !== null) @IsUUID(undefined, { message: 'Choose what it was paid from' }) sessionId: string | null;
+  @ApiProperty({ format: 'uuid', description: 'The store it is for. With a register it is the store of the register' }) @IsUUID(undefined, { message: 'Select a store' }) branchId: string;
+  @ApiProperty({ ...NULLABLE, description: 'The account that paid or got the money. Null: a register' }) @ValidateIf((dto: MoneyRecordDto) => !dto.sessionId) @IsUUID(undefined, { message: 'Choose an account' }) accountId: string | null;
+  @ApiProperty({ ...NULLABLE, description: 'The open session of the register that paid or got the cash. Its drawer changes at once' }) @ValidateIf((dto: MoneyRecordDto) => dto.sessionId !== null) @IsUUID(undefined, { message: 'Choose an account' }) sessionId: string | null;
   @ApiProperty({ example: '' }) @Trim() @IsString() @MaxLength(500) note: string;
 }
 export class ReverseRecordDto {
@@ -51,7 +51,7 @@ export class MoneyRecordView {
   @ApiProperty() accountId: string;
   @ApiProperty({ example: 'HDFC Bank' }) account: string;
   @ApiProperty(NULLABLE) sessionId: string | null;
-  @ApiProperty({ description: 'Empty: not from a register' }) register: string;
+  @ApiProperty({ description: 'Empty: without a register' }) register: string;
   @ApiProperty({ enum: RECORD_STATUSES }) status: RecordStatus;
   @ApiProperty() createdBy: string;
   @ApiProperty({ format: 'date-time' }) createdAt: string;
@@ -97,7 +97,7 @@ export class CategoryOptionView extends NamedView {
 export class AccountOptionView extends NamedView {
   @ApiProperty({ enum: ACCOUNT_KINDS }) kind: AccountKind;
   @ApiProperty() last4: string;
-  @ApiProperty({ description: 'Nothing can be paid from it before this day' }) openedOn: string;
+  @ApiProperty({ description: 'It cannot be used before this day' }) openedOn: string;
 }
 export class RegisterOptionView {
   @ApiProperty({ format: 'uuid' }) sessionId: string;
@@ -105,7 +105,7 @@ export class RegisterOptionView {
   @ApiProperty() branchId: string;
   @ApiProperty() branch: string;
 }
-/** Balances are not here: people who enter expenses may not see them. */
+/** Balances are not here: people who enter expenses or income may not see them. */
 export class MoneyRecordOptionsView {
   @ApiProperty({ description: 'False: the accounts must be set up first' }) ready: boolean;
   @ApiProperty() today: string;

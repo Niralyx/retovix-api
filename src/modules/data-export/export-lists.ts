@@ -5,7 +5,7 @@ import { Branch, Settings, Staff, TaxRate, Unit } from '../../database/tenant.sc
 import { MoneyAccount } from '../accounts/accounts.schemas';
 import { Customer } from '../customers/customers.schemas';
 import { Brand, Category, Manufacturer, Product, ProductVariant } from '../items/items.schemas';
-import { MoneyCategory, MoneyRecord } from '../money-records/money-records.schemas';
+import { MoneyCategory, MoneyRecord, type RecordType } from '../money-records/money-records.schemas';
 import { RegisterSession } from '../registers/registers.schemas';
 import { Payment, Sale, type SaleCustomer, type SaleLine, SaleReturn } from '../sales/sales.schemas';
 import { StockAdjustment, StockBalance, StockMovement } from '../stock/stock.schemas';
@@ -23,9 +23,11 @@ export interface ExportList {
   name: string;
   columns: string[];
   type: new () => BaseRecord;
+  /** Leaves out the others of a collection that has more than one list. */
+  filter: { type?: RecordType };
   rows: (records: never[], context: ExportContext) => Cell[][] | Promise<Cell[][]>;
 }
-const list = <T extends BaseRecord>(id: string, name: string, type: new () => T, columns: string[], rows: (records: T[], context: ExportContext) => Cell[][] | Promise<Cell[][]>): ExportList => ({ id, name, type, columns, rows });
+const list = <T extends BaseRecord>(id: string, name: string, type: new () => T, columns: string[], rows: (records: T[], context: ExportContext) => Cell[][] | Promise<Cell[][]>, filter: ExportList['filter'] = {}): ExportList => ({ id, name, type, columns, rows, filter });
 
 const quantity = (milli: number | null) => (milli === null ? null : milli / 1000);
 const yes = (value: boolean) => (value ? 'Yes' : 'No');
@@ -50,6 +52,15 @@ const line = ({ name, sku, hsnCode, quantityMilli, unit, priceMinor, discountMin
   [name, sku, hsnCode, quantity(quantityMilli), unit, money(priceMinor), money(discountMinor), money(taxableMinor), taxName, rateBps / 100, money(taxMinor), money(totalMinor), money(costMinor)];
 const BUYER = ['Customer', 'Customer phone', 'Customer GSTIN / tax number', 'Customer address'];
 const PLACE = ['Address line 1', 'Address line 2', 'City', 'State', 'Postal code', 'Country'];
+
+const categoryList = (type: RecordType, name: string) => list(`${type}-categories`, name, MoneyCategory, ['Name', 'Description', 'Active'], (all) => all.map(({ name: one, description, active }) => [one, description, yes(active)]), { type });
+const recordList = (type: RecordType, name: string, account: string) => list(type === 'expense' ? 'expenses' : type, name, MoneyRecord, ['Number', 'Date', 'Name', 'Category', 'Description', 'Amount', 'Store', account, 'Register', 'Status', 'Added by', 'Approved by', 'Reversed', 'Reason'], async (all, { db, money, time }) => {
+  const [categories, stores, accounts] = await Promise.all([lookup(db, MoneyCategory, all.map((one) => one.categoryId)), lookup(db, Branch, all.map((one) => one.branchId)), lookup(db, MoneyAccount, all.map((one) => one.accountId))]);
+  return all.map((one) => [
+    one.number, one.date, one.name, categories.get(one.categoryId)?.name ?? '', one.note, money(one.amountMinor), stores.get(one.branchId)?.name ?? '', accounts.get(one.accountId)?.name ?? '', one.registerName, one.status,
+    one.createdByName, one.approvedByName, time(one.reversed?.at ?? null), one.reversed?.reason ?? '',
+  ]);
+}, { type });
 
 /** Everything a shop has entered, as the sheets of one file. Without pictures, passwords and internal ids. */
 export const EXPORT_LISTS: ExportList[] = [
@@ -116,14 +127,10 @@ export const EXPORT_LISTS: ExportList[] = [
         moved('in'), moved('out'), money(one.expectedMinor), money(one.countedMinor), one.note,
       ];
     })),
-  list('expense-categories', 'Expense categories', MoneyCategory, ['Name', 'Description', 'Active'], (all) => all.map(({ name, description, active }) => [name, description, yes(active)])),
-  list('expenses', 'Expenses', MoneyRecord, ['Number', 'Date', 'Name', 'Category', 'Description', 'Amount', 'Store', 'Paid from', 'Register', 'Status', 'Added by', 'Approved by', 'Reversed', 'Reason'], async (all, { db, money, time }) => {
-    const [categories, stores, accounts] = await Promise.all([lookup(db, MoneyCategory, all.map((one) => one.categoryId)), lookup(db, Branch, all.map((one) => one.branchId)), lookup(db, MoneyAccount, all.map((one) => one.accountId))]);
-    return all.map((one) => [
-      one.number, one.date, one.name, categories.get(one.categoryId)?.name ?? '', one.note, money(one.amountMinor), stores.get(one.branchId)?.name ?? '', accounts.get(one.accountId)?.name ?? '', one.registerName, one.status,
-      one.createdByName, one.approvedByName, time(one.reversed?.at ?? null), one.reversed?.reason ?? '',
-    ]);
-  }),
+  categoryList('expense', 'Expense categories'),
+  recordList('expense', 'Expenses', 'Paid from'),
+  categoryList('income', 'Income categories'),
+  recordList('income', 'Income', 'Received in'),
   list('accounts', 'Accounts', MoneyAccount, ['Name', 'Kind', 'Last 4 digits', 'Start date', 'Start balance', 'In use'], (all, { money }) =>
     all.map(({ name, kind, last4, openedOn, openingMinor, active }) => [name, kind, last4, openedOn, money(openingMinor), yes(active)])),
 ];

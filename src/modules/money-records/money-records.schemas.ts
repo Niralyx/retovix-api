@@ -1,20 +1,19 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { BaseRecord, collection } from '../../database/base.schema';
 
-/** Income follows with the same fields. */
-export const RECORD_TYPES = ['expense'] as const;
+export const RECORD_TYPES = ['expense', 'income'] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
 export const RECORD_STATUSES = ['pending', 'approved', 'reversed'] as const;
 export type RecordStatus = (typeof RECORD_STATUSES)[number];
 
-/** Rent, wages and so on. */
+/** Rent and wages, or commission and interest. */
 @Schema(collection('money_categories'))
 export class MoneyCategory extends BaseRecord {
   @Prop({ type: String, required: true, enum: RECORD_TYPES }) type: RecordType;
   @Prop({ type: String, required: true }) name: string;
   @Prop({ type: String, default: '' }) description: string;
   @Prop({ type: Boolean, default: true }) active: boolean;
-  /** Paying for goods to sell. It lowers the profit when they are sold, not now. There is one, and it stays. */
+  /** Paying for goods to sell. It lowers the profit when they are sold, not now. There is one, for expenses, and it stays. */
   @Prop({ type: Boolean, default: false }) stock: boolean;
 }
 
@@ -27,7 +26,7 @@ export class RecordReversal {
   @Prop({ type: String, required: true }) reason: string;
 }
 
-/** Money that was paid for something other than a bill. Once approved it never changes; a mistake is reversed. */
+/** Money that was paid or received for something other than a bill. Once approved it never changes; a mistake is reversed. */
 @Schema(collection('money_records'))
 export class MoneyRecord extends BaseRecord {
   @Prop({ type: String, required: true, enum: RECORD_TYPES }) type: RecordType;
@@ -41,7 +40,7 @@ export class MoneyRecord extends BaseRecord {
   @Prop({ type: Number, required: true }) amountMinor: number;
   @Prop({ type: String, required: true }) branchId: string;
   @Prop({ type: String, required: true }) accountId: string;
-  /** Paid from the drawer of a register: the cash left it when this was saved. */
+  /** Cash of a register: it left or entered the drawer when this was saved. */
   @Prop({ type: String }) sessionId?: string;
   @Prop({ type: String, default: '' }) registerName: string;
   /** Only approved ones are in the book. A reversed one is there twice, the second time the other way round. */

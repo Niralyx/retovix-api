@@ -22,10 +22,13 @@ import { MoneyCategory, MoneyRecord, type RecordType } from './money-records.sch
 const PAGE = 25;
 /** Rows of one file. */
 const MOST_ROWS = 5000;
-const PREFIX: Record<RecordType, string> = { expense: 'EXP' };
+const PREFIX: Record<RecordType, string> = { expense: 'EXP', income: 'INC' };
 const NEWEST = { date: -1, _id: -1 } as const;
 
-/** Expenses. Pending ones wait for the owner or accountant; from approval on they are in the book. */
+/** Which way the cash of a register goes. */
+const MOVE = { expense: 'out', income: 'in' } as const;
+
+/** Expenses and income. Pending ones wait for the owner or accountant; from approval on they are in the book. */
 @Injectable()
 export class MoneyRecordsService {
   constructor(private readonly categories: MoneyCategoriesService) {}
@@ -86,8 +89,8 @@ export class MoneyRecordsService {
         const { last } = await db.model(Counter).findOneAndUpdate(counter, { $inc: { last: 1 } }, { session, returnDocument: 'after' }).orFail();
         const number = `${PREFIX[type]}-${String(last).padStart(5, '0')}`;
         if (drawer) {
-          if (record.amountMinor > expectedCash(drawer)) throw AppError.onField('VALIDATION_FAILED', 'amount', 'There is not that much cash in the register');
-          await moveCash(db, drawer._id, { key: id, type: 'out', amountMinor: record.amountMinor, reason: `${number}: ${record.name}`, byName }, session);
+          if (type === 'expense' && record.amountMinor > expectedCash(drawer)) throw AppError.onField('VALIDATION_FAILED', 'amount', 'There is not that much cash in the register');
+          await moveCash(db, drawer._id, { key: id, type: MOVE[type], amountMinor: record.amountMinor, reason: `${number}: ${record.name}`, byName }, session);
         }
         await db.model(MoneyRecord).create([{
           _id: id, type, number, requestKey, ...record, ...(drawer && { sessionId: drawer._id, registerName: drawer.registerName }), createdById: userId, createdByName: byName,
@@ -124,19 +127,19 @@ export class MoneyRecordsService {
     return this.view(business, type, id);
   }
 
-  /** Deletes a pending one. Cash of a register goes back into its drawer, if that is still open. */
+  /** Deletes a pending one. The drawer of a register changes back too, if it is still open. */
   async remove(business: CurrentBusinessInfo, type: RecordType, userId: string, id: string) {
     const { db } = business;
     const byName = await this.nameOf(db, userId);
     await db.transaction(async (session) => {
       const record = await this.pending(business, type, id, session);
       await db.model(MoneyRecord).deleteOne({ _id: id }, { session });
-      await giveBack(db, record, `${record.number} deleted`, byName, session);
+      await moveBack(db, record, `${record.number} deleted`, byName, session);
     });
     return null;
   }
 
-  /** An approved one stays in the list, and the money comes back into its account today. */
+  /** An approved one stays in the list, and its account changes back today. */
   async reverse(business: CurrentBusinessInfo, type: RecordType, userId: string, id: string, reason: string) {
     const { db } = business;
     const [byName, { now }] = await Promise.all([this.nameOf(db, userId), this.settings(business)]);
@@ -145,7 +148,7 @@ export class MoneyRecordsService {
       if (record.status === 'reversed') return;
       if (record.status !== 'approved') throw new AppError('MONEY_RECORD_PENDING');
       await db.model(MoneyRecord).updateOne({ _id: id }, { $set: { status: 'reversed', reversed: { at: new Date(), date: now, byName, reason } } }, { session });
-      await giveBack(db, record, `${record.number} reversed`, byName, session);
+      await moveBack(db, record, `${record.number} reversed`, byName, session);
     });
     return this.view(business, type, id);
   }
@@ -165,10 +168,10 @@ export class MoneyRecordsService {
     const amountMinor = toMinor(amount, digits);
     if (!fitsCurrency(amount, digits)) wrong('amount', digits ? `Use at most ${digits} digits after the point` : 'Use a whole number');
 
-    // The cash has left the drawer already, so only the words can change.
+    // The cash has moved already, so only the words can change.
     if (old?.sessionId) {
-      if (amountMinor !== old.amountMinor) wrong('amount', 'The register has paid this amount. Delete this one and add it again');
-      if (sessionId !== old.sessionId) wrong('accountId', 'A register has paid this. Delete this one and add it again');
+      if (amountMinor !== old.amountMinor) wrong('amount', 'The register has counted this amount. Delete this one and add it again');
+      if (sessionId !== old.sessionId) wrong('accountId', 'This was cash of a register. Delete this one and add it again');
       if (errors.length) throw new AppError('VALIDATION_FAILED', { errors });
       return { record: { name, note, categoryId, amountMinor, date: old.date, branchId: old.branchId, accountId: old.accountId }, drawer: null };
     }
@@ -176,7 +179,7 @@ export class MoneyRecordsService {
     let accountId = input.accountId ?? '';
     let drawer: RegisterSession | null = null;
     if (sessionId) {
-      if (old) wrong('accountId', 'To pay from a register, delete this one and add it again');
+      if (old) wrong('accountId', 'To use a register, delete this one and add it again');
       drawer = await db.model(RegisterSession).findOne({ _id: sessionId, ...inBranches(business) }, null, { session }).lean();
       if (!drawer) throw new AppError('NOT_FOUND');
       if (drawer.status !== 'open') throw new AppError('REGISTER_NOT_OPEN');
@@ -188,8 +191,8 @@ export class MoneyRecordsService {
       if (date > now) wrong('date', 'This day has not come yet');
     }
     const account = await db.model(MoneyAccount).findById(accountId, null, { session }).lean();
-    if (!account || (!account.active && accountId !== old?.accountId)) wrong('accountId', 'Choose what it was paid from');
-    else if (date < account.openedOn) wrong('date', `This account begins on ${account.openedOn}. What was paid before is already in its start balance`);
+    if (!account || (!account.active && accountId !== old?.accountId)) wrong('accountId', 'Choose an account');
+    else if (date < account.openedOn) wrong('date', `This account begins on ${account.openedOn}. Money before that day is already in its start balance`);
     if (errors.length) throw new AppError('VALIDATION_FAILED', { errors });
     return { record: { name, note, categoryId, amountMinor, date, branchId, accountId }, drawer };
   }
@@ -237,7 +240,10 @@ async function moveCash(db: TenantDatabase, sessionId: string, move: { key: stri
   await db.model(RegisterSession).updateOne({ _id: sessionId, status: 'open' }, { $push: { moves: { ...move, at: new Date() } } }, { session });
 }
 
-/** After its closing the drawer was counted, so nothing is put into it any more. */
-async function giveBack(db: TenantDatabase, { _id, sessionId, amountMinor }: MoneyRecord, reason: string, byName: string, session: ClientSession) {
-  if (sessionId) await moveCash(db, sessionId, { key: `${_id}:back`, type: 'in', amountMinor, reason, byName }, session);
+/** After its closing the drawer was counted, so it does not change any more. */
+async function moveBack(db: TenantDatabase, { _id, type, sessionId, amountMinor }: MoneyRecord, reason: string, byName: string, session: ClientSession) {
+  const drawer = sessionId ? await db.model(RegisterSession).findOne({ _id: sessionId, status: 'open' }, null, { session }).lean() : null;
+  if (!drawer) return;
+  if (type === 'income' && amountMinor > expectedCash(drawer)) throw new AppError('REGISTER_CASH_SHORT');
+  await moveCash(db, drawer._id, { key: `${_id}:back`, type: type === 'income' ? 'out' : 'in', amountMinor, reason, byName }, session);
 }

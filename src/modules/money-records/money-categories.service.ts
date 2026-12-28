@@ -11,6 +11,10 @@ const FIRST: Record<RecordType, [name: string, description: string][]> = {
     ['Rent', 'Shop, godown and equipment'], ['Salaries', 'Wages, bonus and advances'], ['Electricity', ''], ['Water', ''], ['Phone and Internet', ''], ['Repairs and Maintenance', ''], ['Transport', 'Delivery, fuel and travel'],
     ['Packing Material', 'Bags, boxes and labels'], ['Cleaning', ''], ['Office Supplies', 'Paper, printing and small things'], ['Advertising', ''], ['Bank Charges', 'Also for UPI and card payments'], ['Licences and Fees', ''], ['Tea and Snacks', 'For the team'], ['Other', ''],
   ],
+  income: [
+    ['Commission', 'For recharges, tickets and agency work'], ['Rent Received', 'For a part of the shop or a shelf'], ['Interest', 'From the bank'], ['Supplier Incentives', 'Rewards and display money of brands'], ['Delivery Charges', 'Not on a bill'],
+    ['Scrap Sales', 'Cartons, tins and old paper'], ['Old Equipment Sold', ''], ['Cashback and Rewards', 'Also for UPI and card payments'], ['Insurance Claim', ''], ['Other', ''],
+  ],
 };
 const STOCK_PURCHASE = ['Stock Purchase', 'Goods that you buy to sell'] as const;
 const sameName = { locale: 'en', strength: 2 } as const;
@@ -30,7 +34,8 @@ export class MoneyCategoriesService {
       const { last } = await db.model(Counter).findOneAndUpdate(counter, { $inc: { last: 1 } }, { session, returnDocument: 'after' }).orFail();
       if (last > 1) return;
       const usual = FIRST[type].map(([name, description]) => ({ name, description, stock: false }));
-      await db.model(MoneyCategory).insertMany([...usual, { name: STOCK_PURCHASE[0], description: STOCK_PURCHASE[1], stock: true }].map((one) => ({ _id: newId(), type, active: true, ...one })), { session });
+      const fixed = type === 'expense' ? [{ name: STOCK_PURCHASE[0], description: STOCK_PURCHASE[1], stock: true }] : [];
+      await db.model(MoneyCategory).insertMany([...usual, ...fixed].map((one) => ({ _id: newId(), type, active: true, ...one })), { session });
     });
     return find();
   }

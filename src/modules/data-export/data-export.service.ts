@@ -15,7 +15,7 @@ export const EXPORT_PAGE = 1000;
 export class DataExportService {
   async overview({ tenant, db }: CurrentBusinessInfo): Promise<ExportOverviewView> {
     const { businessName, timezone } = await db.model(Settings).findById(tenant._id).orFail().lean();
-    const lists = await Promise.all(EXPORT_LISTS.map(async ({ id, name, columns, type }) => ({ id, name, columns, records: await db.model(type).countDocuments() })));
+    const lists = await Promise.all(EXPORT_LISTS.map(async ({ id, name, columns, type, filter }) => ({ id, name, columns, records: await db.model(type).countDocuments(filter) })));
     return { businessName, today: clock(timezone)(new Date()).slice(0, 10), lists };
   }
 
@@ -23,7 +23,7 @@ export class DataExportService {
     const list = EXPORT_LISTS.find((one) => one.id === id);
     if (!list) throw new AppError('NOT_FOUND');
     const [records, { currency, timezone }] = await Promise.all([
-      db.model(list.type).find(after ? { _id: { $gt: after } } : {}).sort({ _id: 1 }).limit(EXPORT_PAGE).lean<BaseRecord[]>(), db.model(Settings).findById(tenant._id).orFail().lean(),
+      db.model(list.type).find({ ...list.filter, ...(after && { _id: { $gt: after } }) }).sort({ _id: 1 }).limit(EXPORT_PAGE).lean<BaseRecord[]>(), db.model(Settings).findById(tenant._id).orFail().lean(),
     ]);
     const digits = currencyDigits(currency);
     const format = clock(timezone);
