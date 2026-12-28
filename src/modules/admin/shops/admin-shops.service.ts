@@ -39,10 +39,10 @@ export class AdminShopsService {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  async list({ search, status, page }: ShopsQueryDto): Promise<ShopPageView> {
+  async list({ search, status, asked, page }: ShopsQueryDto): Promise<ShopPageView> {
     const text = containing(search);
     const owners = search ? await this.users.find({ $or: [{ email: text }, { name: text }] }, { _id: 1 }).limit(MOST_OWNERS).lean() : [];
-    const filter = { ...(status && { status }), ...(search && { $or: [{ name: text }, { slug: text }, { orgNumber: text }, { ownerUserId: { $in: owners.map(({ _id }) => _id) } }] }) };
+    const filter = { ...(status && { status }), ...(asked && { _id: { $in: await this.billing.askedTenants() } }), ...(search && { $or: [{ name: text }, { slug: text }, { orgNumber: text }, { ownerUserId: { $in: owners.map(({ _id }) => _id) } }] }) };
     const [total, found] = await Promise.all([this.tenants.countDocuments(filter), this.tenants.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean()]);
     return { items: await this.rows(found), total, page, pageSize: PAGE };
   }
@@ -111,9 +111,9 @@ export class AdminShopsService {
   }
 
   private async rows(tenants: Tenant[]): Promise<ShopRowView[]> {
-    const [owners, subscriptions, sales] = await Promise.all([
+    const [owners, subscriptions, requests, sales] = await Promise.all([
       this.users.find({ _id: { $in: tenants.map(({ ownerUserId }) => ownerUserId) } }).lean(),
-      this.billing.viewsFor(tenants),
+      this.billing.viewsFor(tenants), this.billing.requestsFor(tenants),
       Promise.all(tenants.map((tenant) => this.ask(tenant, async (db) => ({ last: await db.model(Sale).findOne({ cancelled: null }, { soldAt: 1 }).sort({ soldAt: -1 }).lean() })))),
     ]);
     return tenants.map((tenant, i) => {
@@ -121,7 +121,7 @@ export class AdminShopsService {
       const owner = owners.find((one) => one._id === ownerUserId);
       return {
         id: _id, number: orgNumber, name, businessType: findBusinessType(vertical, businessType)?.label ?? businessType, status, createdAt: createdAt.toISOString(),
-        owner: { name: owner?.name ?? '', email: owner?.email ?? '', phone: owner?.phone ?? '' }, subscription: subscriptions.get(_id) ?? null,
+        owner: { name: owner?.name ?? '', email: owner?.email ?? '', phone: owner?.phone ?? '' }, subscription: subscriptions.get(_id) ?? null, planRequest: requests.get(_id) ?? null,
         lastSaleAt: sales[i]?.last?.soldAt.toISOString() ?? null, reachable: !hasDatabase(tenant) || sales[i] !== null,
       };
     });

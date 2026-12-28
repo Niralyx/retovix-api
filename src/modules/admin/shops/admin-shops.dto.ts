@@ -3,11 +3,12 @@ import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsISO8601, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Trim } from '../../../common/http/validation';
 import { TENANT_STATUSES, type TenantStatus } from '../../organization/access/organization.schemas';
-import { ChangePlanDto, SubscriptionView } from '../../organization/billing/organization-billing.dto';
+import { ChangePlanDto, PlanRequestView, SubscriptionView } from '../../organization/billing/organization-billing.dto';
 
 export class ShopsQueryDto {
   @ApiPropertyOptional({ description: 'Part of the name, address or number of the shop, or of the owner\'s email' }) @IsOptional() @Trim() @IsString() @MaxLength(100) search = '';
   @ApiPropertyOptional({ enum: TENANT_STATUSES }) @IsOptional() @IsIn(TENANT_STATUSES) status?: TenantStatus;
+  @ApiPropertyOptional({ enum: ['true'], description: 'Only shops that asked for a plan and wait for an answer' }) @IsOptional() @IsIn(['true']) asked?: 'true';
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
 }
 export class ReasonDto {
@@ -35,6 +36,7 @@ export class ShopRowView {
   @ApiProperty() createdAt: string;
   @ApiProperty({ type: ShopOwnerView }) owner: ShopOwnerView;
   @ApiProperty({ type: SubscriptionView, nullable: true }) subscription: SubscriptionView | null;
+  @ApiProperty({ type: PlanRequestView, nullable: true, description: 'Goes away when a paid plan or Free is set' }) planRequest: PlanRequestView | null;
   @ApiProperty({ type: String, nullable: true, description: 'Null: no bill yet, or `reachable` is false' }) lastSaleAt: string | null;
   @ApiProperty({ description: 'False: its database did not answer, so the last sale is not known' }) reachable: boolean;
 }

@@ -87,7 +87,7 @@ export const ERRORS = {
   PLAN_STORES_FULL: { status: 409, message: 'Your plan has no room for another open store. Change to a larger plan first.' },
   PLAN_PEOPLE_FULL: { status: 409, message: 'All places for people in this plan are taken. Remove a person or an invitation, or change to a larger plan.' },
   PLAN_TOO_SMALL: { status: 409, message: 'This plan is too small for your open stores and people. Close stores, or remove people and invitations, first.' },
-  PAYMENT_REQUIRED: { status: 402, message: 'The free trial has ended. Contact us to continue with a paid plan.' },
+  PAYMENT_REQUIRED: { status: 402, message: 'The free trial has ended. Ask us for a paid plan to continue.' },
 } as const;
 
 export type ErrorCode = keyof typeof ERRORS;

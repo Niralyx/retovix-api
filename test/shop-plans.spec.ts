@@ -123,7 +123,7 @@ it('emails the owner before the trial ends, each time once, and again when the e
   const [mail] = await t.emails();
   expect(mail?.subject).toBe('Last day of the free trial: Siva Mart');
   expect(mail?.text).toContain('Billing, returns, items, stock and customers go on working');
-  expect(mail?.text).toContain('http://localhost:3600/contact');
+  expect(mail?.text).toContain('ask for the one you want');
   expect(mail?.text).toContain(`http://localhost:5173/organization/billing/${shop.id}`);
   for (const hours of [-1, 100]) { await setTrial(shop.id, hours); expect(await subjects()).toEqual([]); }
   await setTrial(shop.id, 20);

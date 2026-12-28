@@ -1,12 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Model } from 'mongoose';
 import { AppError } from '../../../common/errors/app-error';
+import { ENV, type Env } from '../../../config/env';
+import { MailService } from '../../mail/mail.service';
 import { Invitation } from '../../staff/staff.schemas';
 import { OrganizationAccessService } from '../access/organization-access.service';
 import { Membership, type Tenant } from '../access/organization.schemas';
-import type { ChangePlanDto, PlanView, SubscriptionView } from './organization-billing.dto';
-import { Subscription } from './organization-subscription.schema';
+import type { AskForPlanDto, ChangePlanDto, PlanRequestView, PlanView, SubscriptionView } from './organization-billing.dto';
+import { type PlanRequest, Subscription } from './organization-subscription.schema';
 import { type BillingCycle, CURRENCY, featuresOf, fits, type Plan, planOf, PLANS, priceOf, TRIAL_DAYS } from './plans';
 
 const DAY = 86_400_000;
@@ -15,11 +17,15 @@ const LONGEST_TRIAL_DAYS = 366;
 /** Plans and trials. No money is collected yet: a payment provider comes with subscription billing (docs/12, M9). */
 @Injectable()
 export class OrganizationBillingService {
+  private readonly logger = new Logger('Billing');
+
   constructor(
     @InjectModel(Subscription.name) private readonly subscriptions: Model<Subscription>,
     @InjectModel(Membership.name) private readonly memberships: Model<Membership>,
     @InjectModel(Invitation.name) private readonly invitations: Model<Invitation>,
     private readonly access: OrganizationAccessService,
+    private readonly mail: MailService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   plans(): PlanView[] {
@@ -48,9 +54,43 @@ export class OrganizationBillingService {
     const { maxStores, maxPeople } = planOf(plan);
     if (plan !== current.plan && !(fits(tenant.branchesCount, maxStores) && fits(await this.people(tenantId), maxPeople))) throw new AppError('PLAN_TOO_SMALL');
     const changed = await this.subscriptions
-      .findOneAndUpdate({ tenantId }, { $set: { plan, billing, ...state } }, { returnDocument: 'after' })
+      .findOneAndUpdate({ tenantId }, { $set: { plan, billing, ...state, ...(plan === 'free' && { request: null }) } }, { returnDocument: 'after' })
       .orFail();
     return toView(changed, tenant);
+  }
+
+  /** Saved for the owner console. Our team also gets an email, at most one in an hour for each business. */
+  async ask(userId: string, tenantId: string, { plan, billing, phone, note }: AskForPlanDto): Promise<SubscriptionView> {
+    const tenant = await this.access.requireOwner(userId, tenantId);
+    const at = new Date();
+    const saved = await this.subscriptions.findOneAndUpdate({ tenantId }, { $set: { request: { plan, billing, phone, note, at } } }, { returnDocument: 'after' }).orFail();
+    if (this.env.alertEmail) {
+      try {
+        await this.mail.queue(
+          { template: 'plan-request', to: this.env.alertEmail, name: '', businessName: tenant.name, number: tenant.orgNumber, plan: `${planOf(plan).name}${plan === 'free' ? '' : `, billed ${billing}`}`, phone, note, url: `${this.env.adminOrigins[0] ?? ''}/shops/${tenantId}` },
+          { dedupeKey: `plan-request:${tenantId}:${at.toISOString().slice(0, 13)}` },
+        );
+      } catch (error) {
+        // The request is saved and shows in the owner console, so the shop must not see an error.
+        if ((error as { code?: unknown }).code !== 11000) this.logger.error({ event: 'email about a plan request not saved', tenantId });
+      }
+    }
+    return toView(saved, tenant);
+  }
+
+  async cancelRequest(userId: string, tenantId: string): Promise<SubscriptionView> {
+    const tenant = await this.access.requireOwner(userId, tenantId);
+    return toView(await this.subscriptions.findOneAndUpdate({ tenantId }, { $set: { request: null } }, { returnDocument: 'after' }).orFail(), tenant);
+  }
+
+  /** Businesses that wait for an answer of our team. */
+  askedTenants() {
+    return this.subscriptions.distinct('tenantId', { 'request.at': { $exists: true } });
+  }
+
+  async requestsFor(tenants: Tenant[]) {
+    const found = await this.subscriptions.find({ tenantId: { $in: tenants.map(({ _id }) => _id) }, 'request.at': { $exists: true } }).lean();
+    return new Map(found.flatMap(({ tenantId, request }): [string, PlanRequestView][] => (request ? [[tenantId, { ...askedView(request), phone: request.phone, note: request.note }]] : [])));
   }
 
   /** What the plan of a business gives now. */
@@ -88,7 +128,8 @@ export class OrganizationBillingService {
     if (trial && trial < new Date()) throw AppError.onField('VALIDATION_FAILED', 'trialEndsOn', 'Choose today or a later day');
     if (trial && trial.getTime() > Date.now() + LONGEST_TRIAL_DAYS * DAY) throw AppError.onField('VALIDATION_FAILED', 'trialEndsOn', 'Choose a day within one year');
     const next = { plan, billing, status: trial ? ('trialing' as const) : ('active' as const), trialEndsAt: trial ?? current.trialEndsAt };
-    await this.subscriptions.updateOne({ tenantId }, { $set: next }, { session });
+    // More days of trial are not the answer yet.
+    await this.subscriptions.updateOne({ tenantId }, { $set: { ...next, ...(next.status === 'active' && { request: null }) } }, { session });
     return `${inWords(current, timezone)} → ${inWords(next, timezone)}`;
   }
 
@@ -139,6 +180,8 @@ function limitsOf(subscription: Subscription) {
   return { ...planOf(subscription.plan), features: featuresOf(subscription.plan, trialEnded), trialEnded };
 }
 
+const askedView = ({ plan, billing, at }: PlanRequest) => ({ plan, planName: planOf(plan).name, billing, at });
+
 /** The trial starts with the first paid plan and never starts again. */
 function stateFor(plan: Plan, trialEndsAt: Date | null) {
   if (plan === 'free') return { status: 'active' as const, trialEndsAt };
@@ -146,13 +189,14 @@ function stateFor(plan: Plan, trialEndsAt: Date | null) {
 }
 
 function toView(subscription: Subscription, { branchesCount }: Pick<Tenant, 'branchesCount'>): SubscriptionView {
-  const { tenantId, plan, billing, status, trialEndsAt } = subscription;
+  const { tenantId, plan, billing, status, trialEndsAt, request } = subscription;
   const left = status === 'trialing' && trialEndsAt ? Math.max(0, Math.ceil((trialEndsAt.getTime() - Date.now()) / DAY)) : 0;
   const { name, perMonthMinor, perPeriodMinor } = priceOf(plan, billing, branchesCount);
   const { maxStores, maxPeople, features, trialEnded } = limitsOf(subscription);
   return {
     tenantId, plan, planName: name, billing, status: trialEnded ? 'trial_ended' : status,
     trialEndsAt: status === 'trialing' ? trialEndsAt : null, trialDaysLeft: left,
+    trialUsed: Boolean(trialEndsAt && trialEndsAt.getTime() <= Date.now()), request: request ? askedView(request) : null,
     locations: branchesCount, currency: CURRENCY, perMonthMinor, perPeriodMinor, maxStores, maxPeople, features,
   };
 }

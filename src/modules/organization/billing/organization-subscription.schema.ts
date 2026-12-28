@@ -9,6 +9,16 @@ export class TrialNotice {
   @Prop({ type: String, required: true, enum: ['soon', 'last_day'] }) kind: 'soon' | 'last_day';
 }
 
+/** The owner asked our team for a plan. */
+@Schema({ _id: false })
+export class PlanRequest {
+  @Prop({ type: String, required: true }) plan: Plan;
+  @Prop({ type: String, required: true }) billing: BillingCycle;
+  @Prop({ type: String, default: '' }) phone: string;
+  @Prop({ type: String, default: '' }) note: string;
+  @Prop({ type: Date, required: true }) at: Date;
+}
+
 @Schema(collection('subscriptions'))
 export class Subscription extends BaseRecord {
   @Prop({ type: String, required: true }) tenantId: string;
@@ -19,7 +29,10 @@ export class Subscription extends BaseRecord {
   @Prop({ type: Date, default: null }) trialEndsAt: Date | null;
   /** The last email about the end of the trial. */
   @Prop({ type: TrialNotice, default: null }) trialNotice?: TrialNotice | null;
+  /** Waits until our team sets a paid plan, or the owner takes it back. */
+  @Prop({ type: PlanRequest, default: null }) request?: PlanRequest | null;
 }
 export const SubscriptionSchema = SchemaFactory.createForClass(Subscription);
 SubscriptionSchema.index({ tenantId: 1 }, { unique: true });
 SubscriptionSchema.index({ status: 1, trialEndsAt: 1 });
+SubscriptionSchema.index({ 'request.at': 1 }, { partialFilterExpression: { 'request.at': { $exists: true } } });

@@ -66,7 +66,7 @@ export class TrialNoticesService implements BeforeApplicationShutdown {
       await this.mail.queue({
         template: 'trial-ending', to: owner.email, name: owner.name, businessName: tenant.name, planName: planOf(plan).name, lastDay: kind === 'last_day',
         endsAt: trialEndsAt.toLocaleString('en-GB', { timeZone: tenant.timezone, day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }),
-        contactUrl: `${this.env.siteOrigin}/contact`, url: `${this.env.webOrigin}/organization/billing/${tenantId}`,
+        url: `${this.env.webOrigin}/organization/billing/${tenantId}`,
       }, { session, giveUpAt: trialEndsAt });
     });
   }

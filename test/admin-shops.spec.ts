@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import { ENV, type Env } from '../src/config/env';
 import { TenantDatabases } from '../src/database/tenant-databases.service';
 import { startApp, type TestApp } from './app';
 import { owner } from './owner';
@@ -104,4 +105,35 @@ it('extends a trial and changes the plan', async () => {
   expect(free?.details).toBe('Standard yearly, paid → Free');
   expect(paid?.details).toMatch(/^Premium yearly, trial until .+ → Standard yearly, paid$/);
   expect(trial).toMatchObject({ action: 'plan_changed', reason: 'Asked by phone' });
+});
+
+it('brings the wish for a plan to our team, until the plan is set', async () => {
+  t.app.get<Env>(ENV).alertEmail = 'team@example.com';
+  const [shop, quiet] = [await openShop(t), await openShop(t)];
+  const send = (method: 'post' | 'delete', body: object = {}, token = shop.token) => request(t.app.getHttpServer())[method](`/v1/organizations/${shop.id}/plan-request`).set({ Authorization: `Bearer ${token}` }).send(body);
+  const wish = { plan: 'standard', billing: 'monthly', phone: '', note: '' };
+  expect(wrong((await send('post', { ...wish, plan: 'gold', phone: '12' }).expect(400)).body)).toEqual({ plan: 'Select a plan', phone: 'Enter a valid phone number' });
+  await send('post', wish, quiet.token).expect(404);
+  expect((await send('post', wish).expect(200)).body.data).toMatchObject({ plan: 'professional', status: 'trialing', trialUsed: false, request: { planName: 'Standard', billing: 'monthly' } });
+  const [mail, ...more] = await t.emails();
+  expect(more).toEqual([]);
+  expect(mail).toMatchObject({ to: 'team@example.com', subject: 'Siva Mart asks for a plan' });
+  expect(mail?.text).toContain(`http://localhost:5174/shops/${shop.id}`);
+  // Another wish replaces it. No second email in the same hour, unless the hour has just changed.
+  const view = (await send('post', { plan: 'premium', billing: 'yearly', phone: '+919840112233', note: ' Call after 4 ' }).expect(200)).body.data;
+  expect(view.request).toEqual({ plan: 'premium', planName: 'Premium', billing: 'yearly', at: expect.any(String) });
+  expect((await t.emails()).length).toBeLessThanOrEqual(1);
+
+  const asked = async () => (await boss.call('get', '/tenants?asked=true').expect(200)).body.data as { total: number; items: { id: string; planRequest: object | null }[] };
+  expect(await asked()).toMatchObject({ total: 1, items: [{ id: shop.id, planRequest: { planName: 'Premium', billing: 'yearly', phone: '+919840112233', note: 'Call after 4' } }] });
+  expect((await boss.call('get', `/tenants/${quiet.id}`).expect(200)).body.data.planRequest).toBeNull();
+  const set = (changes: object) => boss.call('put', `/tenants/${shop.id}/subscription`, { plan: 'premium', billing: 'yearly', status: 'trialing', trialEndsOn: inDays(9), reason: 'Paid', ...changes }).expect(200);
+  // More days of trial do not answer it, a paid plan does.
+  expect((await set({})).body.data.planRequest).not.toBeNull();
+  expect((await set({ status: 'active', trialEndsOn: null })).body.data).toMatchObject({ planRequest: null, subscription: { status: 'active', request: null } });
+  expect((await asked()).total).toBe(0);
+
+  await send('post', wish).expect(200);
+  expect((await send('delete').expect(200)).body.data.request).toBeNull();
+  expect((await asked()).total).toBe(0);
 });

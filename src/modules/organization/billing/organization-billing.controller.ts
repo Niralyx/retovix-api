@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Param, Patch } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Endpoint } from '../../../common/http/endpoint';
 import { CurrentUser, type CurrentUserInfo } from '../auth/current-user.decorator';
-import { ChangePlanDto, PlanView, SubscriptionView } from './organization-billing.dto';
+import { AskForPlanDto, ChangePlanDto, PlanView, SubscriptionView } from './organization-billing.dto';
 import { OrganizationBillingService } from './organization-billing.service';
 
 @ApiTags('5. Organization: plan and billing')
@@ -33,5 +33,20 @@ export class OrganizationBillingController {
   })
   change(@CurrentUser() user: CurrentUserInfo, @Param('id') id: string, @Body() body: ChangePlanDto) {
     return this.billing.change(user.id, id, body);
+  }
+
+  @Post('organizations/:id/plan-request')
+  @Endpoint({
+    summary: 'Ask our team for a plan', message: 'Request sent.', data: SubscriptionView,
+    description: 'Nothing changes and nothing is charged yet. A new request replaces the one before.', errors: ['VALIDATION_FAILED', 'NOT_FOUND', 'ORGANIZATION_NOT_READY', 'ORGANIZATION_SUSPENDED'],
+  })
+  ask(@CurrentUser() user: CurrentUserInfo, @Param('id') id: string, @Body() body: AskForPlanDto) {
+    return this.billing.ask(user.id, id, body);
+  }
+
+  @Delete('organizations/:id/plan-request')
+  @Endpoint({ summary: 'Take the request back', message: 'Request cancelled.', data: SubscriptionView, errors: ['NOT_FOUND', 'ORGANIZATION_NOT_READY', 'ORGANIZATION_SUSPENDED'] })
+  cancelRequest(@CurrentUser() user: CurrentUserInfo, @Param('id') id: string) {
+    return this.billing.cancelRequest(user.id, id);
   }
 }

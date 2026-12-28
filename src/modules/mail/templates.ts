@@ -6,7 +6,8 @@ export type MailMessage =
   | { template: 'shop-suspended'; to: string; name: string; businessName: string; reason: string }
   | { template: 'shop-reopened'; to: string; name: string; businessName: string; url: string }
   | { template: 'server-fault'; to: string; name: string; route: string; requestId: string; kind: string }
-  | { template: 'trial-ending'; to: string; name: string; businessName: string; planName: string; lastDay: boolean; endsAt: string; contactUrl: string; url: string }
+  | { template: 'plan-request'; to: string; name: string; businessName: string; number: string; plan: string; phone: string; note: string; url: string }
+  | { template: 'trial-ending'; to: string; name: string; businessName: string; planName: string; lastDay: boolean; endsAt: string; url: string }
   | { template: 'workspace-ready'; to: string; name: string; businessName: string; dashboardUrl: string };
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -66,13 +67,19 @@ function content(m: MailMessage): { subject: string; lines: string[]; code?: str
         lines: [`${m.businessName} is open again on Retovix. You and your staff can go on working.`],
         link: { label: 'Sign in', url: m.url },
       };
+    case 'plan-request':
+      return {
+        subject: `${m.businessName.replace(/\s+/g, ' ')} asks for a plan`,
+        lines: [`${m.businessName}, number ${m.number}, asks for: ${m.plan}.`, ...(m.phone ? [`Phone: ${m.phone}`] : []), ...(m.note ? [`Message: ${m.note}`] : []), 'Agree on the payment with the owner first, then set the plan in the owner console.'],
+        link: { label: 'Open the shop', url: m.url },
+      };
     case 'trial-ending':
       return {
         subject: `${m.lastDay ? 'Last day of the free trial' : 'The free trial ends soon'}: ${m.businessName.replace(/\s+/g, ' ')}`,
         lines: [
           `The free trial of the ${m.planName} plan for ${m.businessName} ends on ${m.endsAt}.`,
           'Billing, returns, items, stock and customers go on working after that, and you can always download your data. Reports, import, new invitations and new stores stop until you have a paid plan. Nothing is deleted.',
-          `To continue with a paid plan, write to us: ${m.contactUrl}. You can also change to the Free plan. We never charge you without your agreement.`,
+          'To continue with a paid plan, open the plans below and ask for the one you want. You can also change to the Free plan. We never charge you without your agreement.',
         ],
         link: { label: 'See the plans', url: m.url },
       };

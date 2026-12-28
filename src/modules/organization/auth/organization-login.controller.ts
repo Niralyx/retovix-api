@@ -100,6 +100,12 @@ export class OrganizationLoginController {
     return this.sessions.list(user.id, user.sessionId);
   }
 
+  @Delete('sessions')
+  @Endpoint({ summary: 'Sign out all other devices', message: 'Other devices signed out.', description: 'This one stays signed in.' })
+  revokeOthers(@CurrentUser() user: CurrentUserInfo) {
+    return this.sessions.revokeAll(user.id, { except: user.sessionId });
+  }
+
   @Delete('sessions/:id')
   @Endpoint({ summary: 'Sign out one device', message: 'Device signed out.', errors: ['NOT_FOUND'] })
   revoke(@CurrentUser() user: CurrentUserInfo, @Param('id') id: string) {

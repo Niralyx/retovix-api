@@ -206,6 +206,18 @@ describe('refresh', () => {
   });
 });
 
+it('signs out all other devices and keeps this one', async () => {
+  const user = await t.createUser('many@example.com');
+  const [phone, laptop] = [await t.login(user), await t.login(user)];
+  const other = await t.login(await t.createUser('not-me@example.com'));
+  const { default: request } = await import('supertest');
+  await request(t.app.getHttpServer()).delete('/v1/organization/auth/sessions').set('Authorization', `Bearer ${phone.token}`).expect(200);
+  const left = (await t.get('/organization/auth/sessions', phone.token).expect(200)).body.data;
+  expect(left).toMatchObject([{ current: true }]);
+  await t.get('/organization/account', laptop.token).expect(401);
+  await t.get('/organization/account', other.token).expect(200);
+});
+
 it('nobody can end the session of someone else', async () => {
   const a = await t.login(await t.createUser('a@example.com'));
   const b = await t.login(await t.createUser('b@example.com'));
