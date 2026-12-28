@@ -14,6 +14,7 @@ import { HealthModule } from './modules/health/health.module';
 import { ItemsModule } from './modules/items/items.module';
 import { RegistersModule } from './modules/registers/registers.module';
 import { AccountsModule } from './modules/accounts/accounts.module';
+import { MoneyRecordsModule } from './modules/money-records/money-records.module';
 import { StoresModule } from './modules/stores/stores.module';
 import { ReleasesModule } from './modules/releases/releases.module';
 import { ReportsModule } from './modules/reports/reports.module';
@@ -37,7 +38,7 @@ export class AppModule {
         DatabaseModule.forRoot(env), JobsModule, MailModule, AlertsModule,
         // Counted per API process. Move to a shared store before running more than one.
         ThrottlerModule.forRoot([{ ttl: 60_000, limit: env.rateLimit }]),
-        OrganizationModule, OrganizationBillingModule, ItemsModule, StockModule, RegistersModule, StoresModule, SalesModule, CustomersModule, ReportsModule, AccountsModule, DataExportModule, StaffModule, ReleasesModule, AdminModule, HealthModule,
+        OrganizationModule, OrganizationBillingModule, ItemsModule, StockModule, RegistersModule, StoresModule, SalesModule, CustomersModule, ReportsModule, AccountsModule, MoneyRecordsModule, DataExportModule, StaffModule, ReleasesModule, AdminModule, HealthModule,
       ],
       providers: [
         // In this order: first the limit, then sign-in, then the open business and its plan.

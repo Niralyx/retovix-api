@@ -1,11 +1,12 @@
 import type { ClientSession, PipelineStage } from 'mongoose';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
+import { MoneyCategory, MoneyRecord } from '../money-records/money-records.schemas';
 import { RegisterSession } from '../registers/registers.schemas';
 import { Payment, type PaymentMethod, Sale, SaleReturn } from '../sales/sales.schemas';
 import type { Books, MoneyAccount } from './accounts.schemas';
 
 /** The other side of money. An account of money is named by its id. */
-export type Ledger = 'opening_balance' | 'sales' | 'sales_returns' | 'tax' | 'rounding' | 'cash_difference';
+export type Ledger = 'opening_balance' | 'sales' | 'sales_returns' | 'tax' | 'rounding' | 'cash_difference' | 'expenses' | 'stock_purchases';
 export interface BookLine {
   account: Ledger | { moneyId: string };
   /** More than 0 is debit, less than 0 is credit. */
@@ -14,7 +15,7 @@ export interface BookLine {
 /** The lines of an entry add up to 0. */
 export interface BookEntry {
   date: string;
-  source: 'opening' | 'bills' | 'returns' | 'closings';
+  source: 'opening' | 'bills' | 'returns' | 'closings' | 'expenses';
   lines: BookLine[];
 }
 
@@ -25,7 +26,7 @@ interface ClosingSum { _id: string; overMinor: number; shortMinor: number }
 const DAY = 86_400_000;
 
 /**
- * The book of a business: one entry for each day and source, read from the bills, returns, payments and closings themselves.
+ * The book of a business: one entry for each day and source, read from the bills, returns, payments, closings and expenses themselves.
  * So it cannot differ from them, and nobody types them again. Cancelled bills do not count.
  * Cash that is put into a register or taken out of it stays cash of the shop, so it is not in the book.
  */
@@ -47,6 +48,9 @@ export async function readBook(db: TenantDatabase, { startDate, routes }: Pick<B
     ...fromStart('closedAt', { status: 'closed' }), { $group: { _id: '$day', overMinor: { $sum: { $max: [difference, 0] } }, shortMinor: { $sum: { $min: [difference, 0] } } } },
   ]).session(session);
 
+  const spent = await db.model(MoneyRecord).find({ type: 'expense', status: { $in: ['approved', 'reversed'] }, date: { $gte: startDate } }, { date: 1, accountId: 1, categoryId: 1, amountMinor: 1, reversed: 1 }, { session }).lean();
+  const goods = await db.model(MoneyCategory).distinct('_id', { stock: true }).session(session);
+
   const accountOn = (day: string, method: PaymentMethod) => {
     const route = routes.findLast(({ from }) => from <= day) ?? routes[0];
     if (!route) throw new Error('The books have no accounts for sales');
@@ -54,6 +58,9 @@ export async function readBook(db: TenantDatabase, { startDate, routes }: Pick<B
   };
   const moneyOf = (day: string, isBack: boolean) => paid.filter(({ _id }) => _id.day === day && _id.back === isBack).map(({ _id, amountMinor }) => ({ account: accountOn(day, _id.method), amountMinor }));
   const entry = (date: string, source: BookEntry['source'], lines: BookLine[]) => ({ date, source, lines: lines.filter(({ amountMinor }) => amountMinor !== 0) });
+
+  const expense = (date: string, { accountId, categoryId, amountMinor }: Pick<MoneyRecord, 'accountId' | 'categoryId' | 'amountMinor'>, sign: 1 | -1) =>
+    entry(date, 'expenses', [{ account: goods.includes(categoryId) ? 'stock_purchases' : 'expenses', amountMinor: sign * amountMinor }, { account: { moneyId: accountId }, amountMinor: 0 - sign * amountMinor }]);
 
   return [
     ...accounts.map(({ _id, openedOn, openingMinor }) => entry(openedOn, 'opening', [{ account: { moneyId: _id }, amountMinor: openingMinor }, { account: 'opening_balance', amountMinor: 0 - openingMinor }])),
@@ -63,6 +70,8 @@ export async function readBook(db: TenantDatabase, { startDate, routes }: Pick<B
     ...back.map(({ _id: day, totalMinor, taxMinor, roundingMinor }) => entry(day, 'returns', [
       ...moneyOf(day, true), { account: 'sales_returns', amountMinor: totalMinor - taxMinor - roundingMinor }, { account: 'tax', amountMinor: taxMinor }, { account: 'rounding', amountMinor: roundingMinor },
     ])),
+    // A mistake stays on its day, and comes back on the day it was reversed.
+    ...spent.flatMap((one) => [expense(one.date, one, 1), ...(one.reversed ? [expense(one.reversed.date, one, -1)] : [])]),
     // Too much and too little on one day stay two lines, so the page shows both.
     ...closed.flatMap(({ _id: day, overMinor, shortMinor }) => [overMinor, shortMinor].map((amountMinor) => entry(day, 'closings', [{ account: accountOn(day, 'cash'), amountMinor }, { account: 'cash_difference', amountMinor: 0 - amountMinor }]))),
   ].filter(({ lines }) => lines.length > 0).sort((a, b) => a.date.localeCompare(b.date));

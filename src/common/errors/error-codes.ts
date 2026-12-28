@@ -55,8 +55,12 @@ export const ERRORS = {
   ACCOUNTS_ALL_STORES: { status: 403, message: 'Accounts show the money of all stores, and you can use only some of them. Ask the owner.' },
   ACCOUNTS_STARTED: { status: 409, message: 'Your accounts are already set up.' },
   ACCOUNTS_NOT_STARTED: { status: 409, message: 'Set up your accounts first.' },
-  ACCOUNT_IN_USE: { status: 409, message: 'Money of bills went to this account, so it cannot be deleted. Stop using it instead.' },
+  ACCOUNT_IN_USE: { status: 409, message: 'This account was used already, so it cannot be deleted. Stop using it instead.' },
   ACCOUNT_GETS_SALES: { status: 409, message: 'Money of bills goes to this account. Choose another one for it first.' },
+  MONEY_CATEGORY_IN_USE: { status: 409, message: 'This category is in use, so it cannot be deleted. Make it inactive instead.' },
+  MONEY_CATEGORY_FIXED: { status: 409, message: 'This category belongs to Retovix and cannot be changed or deleted.' },
+  MONEY_RECORD_FIXED: { status: 409, message: 'This was approved already, so it cannot be changed or deleted. Reverse it instead.' },
+  MONEY_RECORD_PENDING: { status: 409, message: 'This is not approved yet. Delete it instead.' },
   // Registers
   REGISTER_IN_USE: { status: 409, message: 'This register was used already, so it cannot be deleted. Make it inactive instead.' },
   REGISTER_INACTIVE: { status: 409, message: 'This register is inactive. Make it active first.' },

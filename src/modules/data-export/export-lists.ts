@@ -5,6 +5,7 @@ import { Branch, Settings, Staff, TaxRate, Unit } from '../../database/tenant.sc
 import { MoneyAccount } from '../accounts/accounts.schemas';
 import { Customer } from '../customers/customers.schemas';
 import { Brand, Category, Manufacturer, Product, ProductVariant } from '../items/items.schemas';
+import { MoneyCategory, MoneyRecord } from '../money-records/money-records.schemas';
 import { RegisterSession } from '../registers/registers.schemas';
 import { Payment, Sale, type SaleCustomer, type SaleLine, SaleReturn } from '../sales/sales.schemas';
 import { StockAdjustment, StockBalance, StockMovement } from '../stock/stock.schemas';
@@ -115,6 +116,14 @@ export const EXPORT_LISTS: ExportList[] = [
         moved('in'), moved('out'), money(one.expectedMinor), money(one.countedMinor), one.note,
       ];
     })),
+  list('expense-categories', 'Expense categories', MoneyCategory, ['Name', 'Description', 'Active'], (all) => all.map(({ name, description, active }) => [name, description, yes(active)])),
+  list('expenses', 'Expenses', MoneyRecord, ['Number', 'Date', 'Name', 'Category', 'Description', 'Amount', 'Store', 'Paid from', 'Register', 'Status', 'Added by', 'Approved by', 'Reversed', 'Reason'], async (all, { db, money, time }) => {
+    const [categories, stores, accounts] = await Promise.all([lookup(db, MoneyCategory, all.map((one) => one.categoryId)), lookup(db, Branch, all.map((one) => one.branchId)), lookup(db, MoneyAccount, all.map((one) => one.accountId))]);
+    return all.map((one) => [
+      one.number, one.date, one.name, categories.get(one.categoryId)?.name ?? '', one.note, money(one.amountMinor), stores.get(one.branchId)?.name ?? '', accounts.get(one.accountId)?.name ?? '', one.registerName, one.status,
+      one.createdByName, one.approvedByName, time(one.reversed?.at ?? null), one.reversed?.reason ?? '',
+    ]);
+  }),
   list('accounts', 'Accounts', MoneyAccount, ['Name', 'Kind', 'Last 4 digits', 'Start date', 'Start balance', 'In use'], (all, { money }) =>
     all.map(({ name, kind, last4, openedOn, openingMinor, active }) => [name, kind, last4, openedOn, money(openingMinor), yes(active)])),
 ];

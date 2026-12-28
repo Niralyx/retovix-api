@@ -4,6 +4,7 @@ import { AppError, type FieldError } from '../../common/errors/app-error';
 import { currencyDigits, fitsCurrency, fromMinor, toMinor } from '../../common/utils/money';
 import { newId } from '../../common/utils/uuid';
 import { Settings } from '../../database/tenant.schemas';
+import { MoneyRecord } from '../money-records/money-records.schemas';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { today } from '../stock/stock-items.service';
 import type { AccountDto, AccountsView, NewAccountDto, SalesRouteDto, StartAccountsDto } from './accounts.dto';
@@ -12,7 +13,7 @@ import { readBook } from './book';
 
 const METHODS = ['cash', 'upi', 'card'] as const;
 const uses = ({ cash, upi, card }: SalesRoute, id: string) => [cash, upi, card].includes(id);
-interface Change { books: Books; accounts: MoneyAccount[]; session: ClientSession; now: string; digits: number }
+interface Change { books: Books; accounts: MoneyAccount[]; session: ClientSession; now: string; digits: number; firstPaid: Map<string, string> }
 
 /** Where the money of the business is, and which account the money of bills goes to. */
 @Injectable()
@@ -22,12 +23,14 @@ export class AccountsService {
     const { digits, timezone, now } = await this.settings(business);
     let books: Books | null = null;
     let accounts: MoneyAccount[] = [];
+    let paid: string[] = [];
     const sums = new Map<string, { inMinor: number; outMinor: number }>();
     await db.transaction(async (session) => {
       sums.clear();
       books = await db.model(Books).findById(tenant._id, null, { session }).lean();
       if (!books) return;
       accounts = (await db.model(MoneyAccount).find({}, null, { session }).sort({ createdAt: 1, _id: 1 }).lean()).sort((a, b) => ACCOUNT_KINDS.indexOf(a.kind) - ACCOUNT_KINDS.indexOf(b.kind));
+      paid = await db.model(MoneyRecord).distinct('accountId').session(session);
       for (const { source, lines } of await readBook(db, books, accounts, timezone, session)) {
         for (const { account, amountMinor } of lines) {
           if (typeof account === 'string' || source === 'opening') continue;
@@ -45,7 +48,7 @@ export class AccountsService {
       today: now, startDate: found.startDate, sales: found.routes.at(-1) ?? null, total: money(accounts.reduce((sum, one) => sum + balance(one), 0)),
       accounts: accounts.map((one) => ({
         id: one._id, name: one.name, kind: one.kind, last4: one.last4, openedOn: one.openedOn, active: one.active, openingBalance: money(one.openingMinor),
-        moneyIn: money(sums.get(one._id)?.inMinor ?? 0), moneyOut: money(sums.get(one._id)?.outMinor ?? 0), balance: money(balance(one)), used: found.routes.some((route) => uses(route, one._id)),
+        moneyIn: money(sums.get(one._id)?.inMinor ?? 0), moneyOut: money(sums.get(one._id)?.outMinor ?? 0), balance: money(balance(one)), used: paid.includes(one._id) || found.routes.some((route) => uses(route, one._id)),
       })),
     };
   }
@@ -100,7 +103,7 @@ export class AccountsService {
   async remove(business: CurrentBusinessInfo, id: string) {
     await this.change(business, async (change) => {
       find(change, id);
-      if (change.books.routes.some((route) => uses(route, id))) throw new AppError('ACCOUNT_IN_USE');
+      if (change.firstPaid.has(id) || change.books.routes.some((route) => uses(route, id))) throw new AppError('ACCOUNT_IN_USE');
       await business.db.model(MoneyAccount).deleteOne({ _id: id }, { session: change.session });
     });
     return this.list(business);
@@ -108,7 +111,7 @@ export class AccountsService {
 
   async setStartDate(business: CurrentBusinessInfo, startDate: string) {
     const { db, tenant } = business;
-    await this.change(business, async ({ books, accounts, session, now }) => {
+    await this.change(business, async ({ books, accounts, session, now, firstPaid }) => {
       const wrong = (message: string) => AppError.onField('VALIDATION_FAILED', 'startDate', message);
       const [problem] = dayProblem('startDate', startDate, now);
       if (problem) throw wrong(problem.message);
@@ -117,6 +120,7 @@ export class AccountsService {
       if (later.some(({ from }) => from <= startDate)) throw wrong('Bills went to other accounts before this day. Choose an earlier one');
       const early = accounts.find(({ openedOn }) => openedOn !== books.startDate && openedOn < startDate);
       if (early) throw wrong(`${early.name} began before this day. Choose an earlier one`);
+      if ([...firstPaid.values()].some((day) => day < startDate)) throw wrong('Expenses were paid before this day. Choose an earlier one');
       await db.model(MoneyAccount).updateMany({ openedOn: books.startDate }, { $set: { openedOn: startDate } }, { session });
       await db.model(Books).updateOne({ _id: tenant._id }, { $set: { startDate, routes: [{ ...first, from: startDate }, ...later] } }, { session });
     });
@@ -149,7 +153,8 @@ export class AccountsService {
       const books = await db.model(Books).findOneAndUpdate({ _id: tenant._id }, { $set: { updatedAt: new Date() } }, { session, returnDocument: 'after' }).lean();
       if (!books) throw new AppError('ACCOUNTS_NOT_STARTED');
       const accounts = await db.model(MoneyAccount).find({}, null, { session }).lean();
-      await work({ books, accounts, session, now, digits });
+      const first = await db.model(MoneyRecord).aggregate<{ _id: string; day: string }>([{ $group: { _id: '$accountId', day: { $min: '$date' } } }]).session(session);
+      await work({ books, accounts, session, now, digits, firstPaid: new Map(first.map(({ _id, day }) => [_id, day])) });
     });
   }
 
@@ -172,12 +177,13 @@ function find({ accounts }: Change, id: string) {
 const dayProblem = (field: string, day: string, now: string): FieldError[] => (day > now ? [{ field, message: 'This day has not come yet' }] : []);
 const moneyProblem = (field: string, amount: number, digits: number): FieldError[] => (fitsCurrency(amount, digits) ? [] : [{ field, message: digits ? `Use at most ${digits} digits after the point` : 'Use a whole number' }]);
 
-function check({ books, accounts, now, digits }: Change, { name, openedOn, openingBalance }: AccountDto, kind: MoneyAccount['kind'], old: MoneyAccount | null) {
+function check({ books, accounts, now, digits, firstPaid }: Change, { name, openedOn, openingBalance }: AccountDto, kind: MoneyAccount['kind'], old: MoneyAccount | null) {
   const errors = [...dayProblem('openedOn', openedOn, now), ...moneyProblem('openingBalance', openingBalance, digits)];
   if (accounts.some((one) => one._id !== old?._id && one.name.toLowerCase() === name.toLowerCase())) errors.push({ field: 'name', message: 'Another account has this name' });
   if (kind === 'cash' && openingBalance < 0) errors.push({ field: 'openingBalance', message: 'Cash cannot be less than 0' });
   if (openedOn < books.startDate) errors.push({ field: 'openedOn', message: 'This is before the start date of your accounts' });
   const first = old && books.routes.find((route) => uses(route, old._id));
   if (first && openedOn > first.from) errors.push({ field: 'openedOn', message: 'Bills went to this account before this day' });
+  if (old && openedOn > (firstPaid.get(old._id) ?? openedOn)) errors.push({ field: 'openedOn', message: 'Expenses were paid from this account before this day' });
   if (errors.length) throw new AppError('VALIDATION_FAILED', { errors });
 }

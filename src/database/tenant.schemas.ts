@@ -3,6 +3,7 @@ import { CUSTOMER_MODELS } from '../modules/customers/customers.schemas';
 import { IMPORT_MODELS } from '../modules/imports/imports.schemas';
 import { ITEM_MODELS } from '../modules/items/items.schemas';
 import { ACCOUNT_MODELS } from '../modules/accounts/accounts.schemas';
+import { MONEY_RECORD_MODELS } from '../modules/money-records/money-records.schemas';
 import { REGISTER_MODELS } from '../modules/registers/registers.schemas';
 import { SALE_MODELS } from '../modules/sales/sales.schemas';
 import { STOCK_MODELS } from '../modules/stock/stock.schemas';
@@ -146,5 +147,5 @@ const define = <T>(type: new () => T, unique?: string) => {
 export const TENANT_MODELS = [
   define(TenantMeta), define(Settings), define(Logo), define(Branch, 'code'), define(Role, 'code'),
   define(Staff, 'userId'), define(Unit, 'code'), define(TaxRate, 'code'),
-  ...ITEM_MODELS, ...IMPORT_MODELS, ...STOCK_MODELS, ...REGISTER_MODELS, ...SALE_MODELS, ...CUSTOMER_MODELS, ...ACCOUNT_MODELS,
+  ...ITEM_MODELS, ...IMPORT_MODELS, ...STOCK_MODELS, ...REGISTER_MODELS, ...SALE_MODELS, ...CUSTOMER_MODELS, ...ACCOUNT_MODELS, ...MONEY_RECORD_MODELS,
 ];
