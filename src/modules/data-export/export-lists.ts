@@ -2,6 +2,7 @@ import type { Address } from '../../database/address.schema';
 import type { BaseRecord } from '../../database/base.schema';
 import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Branch, Settings, Staff, TaxRate, Unit } from '../../database/tenant.schemas';
+import { MoneyAccount } from '../accounts/accounts.schemas';
 import { Customer } from '../customers/customers.schemas';
 import { Brand, Category, Manufacturer, Product, ProductVariant } from '../items/items.schemas';
 import { RegisterSession } from '../registers/registers.schemas';
@@ -114,4 +115,6 @@ export const EXPORT_LISTS: ExportList[] = [
         moved('in'), moved('out'), money(one.expectedMinor), money(one.countedMinor), one.note,
       ];
     })),
+  list('accounts', 'Accounts', MoneyAccount, ['Name', 'Kind', 'Last 4 digits', 'Start date', 'Start balance', 'In use'], (all, { money }) =>
+    all.map(({ name, kind, last4, openedOn, openingMinor, active }) => [name, kind, last4, openedOn, money(openingMinor), yes(active)])),
 ];

@@ -51,6 +51,12 @@ export const ERRORS = {
   STORE_CLOSED: { status: 409, message: 'This store is closed. Open it again under Settings, Stores.' },
   STORE_REGISTER_OPEN: { status: 409, message: 'A register of this store is still open. Close it first.' },
   STORE_HAS_HELD_BILLS: { status: 409, message: 'This store has bills on hold. Finish or delete them first.' },
+  // Accounts
+  ACCOUNTS_ALL_STORES: { status: 403, message: 'Accounts show the money of all stores, and you can use only some of them. Ask the owner.' },
+  ACCOUNTS_STARTED: { status: 409, message: 'Your accounts are already set up.' },
+  ACCOUNTS_NOT_STARTED: { status: 409, message: 'Set up your accounts first.' },
+  ACCOUNT_IN_USE: { status: 409, message: 'Money of bills went to this account, so it cannot be deleted. Stop using it instead.' },
+  ACCOUNT_GETS_SALES: { status: 409, message: 'Money of bills goes to this account. Choose another one for it first.' },
   // Registers
   REGISTER_IN_USE: { status: 409, message: 'This register was used already, so it cannot be deleted. Make it inactive instead.' },
   REGISTER_INACTIVE: { status: 409, message: 'This register is inactive. Make it active first.' },

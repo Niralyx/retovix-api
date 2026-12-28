@@ -1,0 +1,69 @@
+import type { ClientSession, PipelineStage } from 'mongoose';
+import type { TenantDatabase } from '../../database/tenant-databases.service';
+import { RegisterSession } from '../registers/registers.schemas';
+import { Payment, type PaymentMethod, Sale, SaleReturn } from '../sales/sales.schemas';
+import type { Books, MoneyAccount } from './accounts.schemas';
+
+/** The other side of money. An account of money is named by its id. */
+export type Ledger = 'opening_balance' | 'sales' | 'sales_returns' | 'tax' | 'rounding' | 'cash_difference';
+export interface BookLine {
+  account: Ledger | { moneyId: string };
+  /** More than 0 is debit, less than 0 is credit. */
+  amountMinor: number;
+}
+/** The lines of an entry add up to 0. */
+export interface BookEntry {
+  date: string;
+  source: 'opening' | 'bills' | 'returns' | 'closings';
+  lines: BookLine[];
+}
+
+interface PaidSum { _id: { day: string; method: PaymentMethod; back: boolean }; amountMinor: number }
+interface BillSum { _id: string; totalMinor: number; taxMinor: number; roundingMinor: number }
+interface ClosingSum { _id: string; overMinor: number; shortMinor: number }
+
+const DAY = 86_400_000;
+
+/**
+ * The book of a business: one entry for each day and source, read from the bills, returns, payments and closings themselves.
+ * So it cannot differ from them, and nobody types them again. Cancelled bills do not count.
+ * Cash that is put into a register or taken out of it stays cash of the shop, so it is not in the book.
+ */
+export async function readBook(db: TenantDatabase, { startDate, routes }: Pick<Books, 'startDate' | 'routes'>, accounts: Pick<MoneyAccount, '_id' | 'openedOn' | 'openingMinor'>[], timezone: string, session: ClientSession): Promise<BookEntry[]> {
+  // The day decides, always worked out from the moment. A day more on this side lets the indexes find them in any timezone.
+  const since = { $gte: new Date(Date.parse(startDate) - DAY) };
+  const dayOf = (moment: string) => ({ $dateToString: { date: `$${moment}`, format: '%Y-%m-%d', timezone } });
+  const fromStart = (moment: string, where: object): PipelineStage[] => [{ $match: { ...where, [moment]: since } }, { $set: { day: dayOf(moment) } }, { $match: { day: { $gte: startDate } } }];
+  const sums = { totalMinor: { $sum: '$totalMinor' }, taxMinor: { $sum: '$taxMinor' }, roundingMinor: { $sum: { $ifNull: ['$roundingMinor', 0] } } };
+
+  // One after the other: a transaction does not allow more, and sees all of them at the same moment.
+  const paid = await db.model(Payment).aggregate<PaidSum>([
+    ...fromStart('receivedAt', { cancelled: { $ne: true } }), { $group: { _id: { day: '$day', method: '$method', back: { $gt: ['$returnId', null] } }, amountMinor: { $sum: '$amountMinor' } } },
+  ]).session(session);
+  const sold = await db.model(Sale).aggregate<BillSum>([...fromStart('soldAt', { cancelled: null }), { $group: { _id: '$day', ...sums } }]).session(session);
+  const back = await db.model(SaleReturn).aggregate<BillSum>([...fromStart('returnedAt', {}), { $group: { _id: '$day', ...sums } }]).session(session);
+  const difference = { $subtract: ['$countedMinor', '$expectedMinor'] };
+  const closed = await db.model(RegisterSession).aggregate<ClosingSum>([
+    ...fromStart('closedAt', { status: 'closed' }), { $group: { _id: '$day', overMinor: { $sum: { $max: [difference, 0] } }, shortMinor: { $sum: { $min: [difference, 0] } } } },
+  ]).session(session);
+
+  const accountOn = (day: string, method: PaymentMethod) => {
+    const route = routes.findLast(({ from }) => from <= day) ?? routes[0];
+    if (!route) throw new Error('The books have no accounts for sales');
+    return { moneyId: route[method] };
+  };
+  const moneyOf = (day: string, isBack: boolean) => paid.filter(({ _id }) => _id.day === day && _id.back === isBack).map(({ _id, amountMinor }) => ({ account: accountOn(day, _id.method), amountMinor }));
+  const entry = (date: string, source: BookEntry['source'], lines: BookLine[]) => ({ date, source, lines: lines.filter(({ amountMinor }) => amountMinor !== 0) });
+
+  return [
+    ...accounts.map(({ _id, openedOn, openingMinor }) => entry(openedOn, 'opening', [{ account: { moneyId: _id }, amountMinor: openingMinor }, { account: 'opening_balance', amountMinor: 0 - openingMinor }])),
+    ...sold.map(({ _id: day, totalMinor, taxMinor, roundingMinor }) => entry(day, 'bills', [
+      ...moneyOf(day, false), { account: 'sales', amountMinor: taxMinor + roundingMinor - totalMinor }, { account: 'tax', amountMinor: 0 - taxMinor }, { account: 'rounding', amountMinor: 0 - roundingMinor },
+    ])),
+    ...back.map(({ _id: day, totalMinor, taxMinor, roundingMinor }) => entry(day, 'returns', [
+      ...moneyOf(day, true), { account: 'sales_returns', amountMinor: totalMinor - taxMinor - roundingMinor }, { account: 'tax', amountMinor: taxMinor }, { account: 'rounding', amountMinor: roundingMinor },
+    ])),
+    // Too much and too little on one day stay two lines, so the page shows both.
+    ...closed.flatMap(({ _id: day, overMinor, shortMinor }) => [overMinor, shortMinor].map((amountMinor) => entry(day, 'closings', [{ account: accountOn(day, 'cash'), amountMinor }, { account: 'cash_difference', amountMinor: 0 - amountMinor }]))),
+  ].filter(({ lines }) => lines.length > 0).sort((a, b) => a.date.localeCompare(b.date));
+}
