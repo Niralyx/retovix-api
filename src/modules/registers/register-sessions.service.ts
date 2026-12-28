@@ -6,10 +6,13 @@ import { newId } from '../../common/utils/uuid';
 import { Branch, Settings, Staff } from '../../database/tenant.schemas';
 import { inBranches } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
-import type { CashMoveDto, CloseRegisterDto, SessionPageView, SessionQueryDto, SessionRowView, SessionView } from './registers.dto';
+import { Payment, PAYMENT_METHODS, type PaymentMethod, Sale } from '../sales/sales.schemas';
+import type { CashMoveDto, ClosingView, CloseRegisterDto, SessionPageView, SessionQueryDto, SessionRowView, SessionView } from './registers.dto';
 import { Register, RegisterSession } from './registers.schemas';
 
 const PAGE = 25;
+/** Two servers may differ this much in time. */
+const CLOCK_MS = 60_000;
 
 /** Opening, cash in and out, and closing of a register. */
 @Injectable()
@@ -23,10 +26,12 @@ export class RegisterSessionsService {
 
   async view(business: CurrentBusinessInfo, id: string): Promise<SessionView> {
     const [session, digits] = await Promise.all([this.find(business, id), this.digits(business)]);
+    const closing = await this.closing(business, session, digits);
     return {
       ...row(session, digits), note: session.note, salesCount: session.salesCount ?? 0, cancelledCount: session.cancelledCount ?? 0, cashSales: session.status === 'open' ? null : fromMinor(session.cashSalesMinor ?? 0, digits),
       returnsCount: session.returnsCount ?? 0, cashRefunds: session.status === 'open' ? null : fromMinor(session.cashRefundsMinor ?? 0, digits),
       moves: session.moves.map(({ type, amountMinor, reason, at, byName }) => ({ type, amount: fromMinor(amountMinor, digits), reason, at: at.toISOString(), by: byName })),
+      closing,
     };
   }
 
@@ -78,6 +83,28 @@ export class RegisterSessionsService {
       await db.model(RegisterSession).updateOne({ _id: id }, { $set: { status: 'closed', closedAt: new Date(), closedByName, countedMinor, expectedMinor: expectedCash(current), note } }, { session });
     });
     return this.view(business, id);
+  }
+
+  /** Read from the bills and payments, so older closings have it too. The times only make the search short. */
+  private async closing({ db }: CurrentBusinessInfo, { _id: sessionId, branchId, openedAt, closedAt }: RegisterSession, digits: number): Promise<ClosingView | null> {
+    if (!closedAt) return null;
+    const during = { $gte: new Date(openedAt.getTime() - CLOCK_MS), $lte: new Date(closedAt.getTime() + CLOCK_MS) };
+    const [paid, bills] = await Promise.all([
+      db.model(Payment).aggregate<{ _id: PaymentMethod; receivedMinor: number; refundedMinor: number }>([
+        { $match: { receivedAt: during, sessionId, cancelled: { $ne: true } } },
+        { $group: { _id: '$method', receivedMinor: { $sum: { $max: ['$amountMinor', 0] } }, refundedMinor: { $sum: { $max: [{ $subtract: [0, '$amountMinor'] }, 0] } } } },
+      ]),
+      db.model(Sale).aggregate<{ _id: boolean; totalMinor: number; discountMinor: number }>([
+        { $match: { branchId, soldAt: during, sessionId } },
+        { $group: { _id: { $gt: ['$cancelled', null] }, totalMinor: { $sum: '$totalMinor' }, discountMinor: { $sum: '$discountMinor' } } },
+      ]),
+    ]);
+    const money = (minor: number) => fromMinor(minor, digits);
+    return {
+      payments: PAYMENT_METHODS.flatMap((method) => paid.filter(({ _id }) => _id === method).map(({ receivedMinor, refundedMinor }) => ({ method, received: money(receivedMinor), refunded: money(refundedMinor), net: money(receivedMinor - refundedMinor) }))),
+      total: money(paid.reduce((sum, { receivedMinor, refundedMinor }) => sum + receivedMinor - refundedMinor, 0)),
+      discounts: money(bills.find(({ _id }) => !_id)?.discountMinor ?? 0), cancelled: money(bills.find(({ _id }) => _id)?.totalMinor ?? 0),
+    };
   }
 
   private async find(business: CurrentBusinessInfo, id: string) {

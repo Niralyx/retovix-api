@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
+import { toMinor } from '../../common/utils/money';
 import { Settings } from '../../database/tenant.schemas';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { Tenant } from '../organization/access/organization.schemas';
 import { saveStep } from '../organization/onboarding/setup-progress';
-import { roundsTotal } from './sale-quotes.service';
+import { limitView, roundsTotal } from './sale-quotes.service';
 import type { BillingSettingsDto } from './sales.dto';
 
 @Injectable()
@@ -13,11 +14,12 @@ export class BillingSettingsService {
   constructor(@InjectModel(Tenant.name) private readonly tenants: Model<Tenant>) {}
 
   async get({ tenant, db }: CurrentBusinessInfo): Promise<BillingSettingsDto> {
-    return { roundTotal: roundsTotal(await db.model(Settings).findById(tenant._id).orFail().lean()) };
+    const settings = await db.model(Settings).findById(tenant._id).orFail().lean();
+    return { roundTotal: roundsTotal(settings), discountLimit: limitView(settings.discountLimitBps) };
   }
 
-  async save(business: CurrentBusinessInfo, { roundTotal }: BillingSettingsDto) {
-    await saveStep(this.tenants, business, 'preferences', { roundTotal });
+  async save(business: CurrentBusinessInfo, { roundTotal, discountLimit }: BillingSettingsDto) {
+    await saveStep(this.tenants, business, 'preferences', { roundTotal, ...(discountLimit !== undefined && { discountLimitBps: discountLimit === null ? null : toMinor(discountLimit, 2) }) });
     return this.get(business);
   }
 }

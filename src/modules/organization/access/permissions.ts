@@ -9,6 +9,7 @@ export const PERMISSIONS = {
   'stock.manage': 'Adjust and import stock',
   'register.manage': 'Add and change registers',
   'pos.use': 'Open and close registers, and bill',
+  'sale.discount': 'Give more discount than a cashier may',
   'sale.view': 'See invoices and returns',
   'sale.return': 'Take goods back and pay refunds',
   'sale.cancel': 'Cancel a bill on the day it was made',

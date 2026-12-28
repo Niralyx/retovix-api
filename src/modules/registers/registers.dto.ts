@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import { Trim } from '../../common/http/validation';
+import { PAYMENT_METHODS, type PaymentMethod } from '../sales/sales.schemas';
 
 const NULLABLE = { type: Number, nullable: true } as const;
 const money = { maxDecimalPlaces: 3 };
@@ -86,6 +87,18 @@ export class CashMoveView {
   @ApiProperty() at: string;
   @ApiProperty() by: string;
 }
+class ClosingPaymentView {
+  @ApiProperty({ enum: PAYMENT_METHODS }) method: PaymentMethod;
+  @ApiProperty({ description: 'For bills, without the change' }) received: number;
+  @ApiProperty({ description: 'For returns' }) refunded: number;
+  @ApiProperty() net: number;
+}
+export class ClosingView {
+  @ApiProperty({ type: [ClosingPaymentView], description: 'Only the methods that were used' }) payments: ClosingPaymentView[];
+  @ApiProperty({ description: '`net` of all methods' }) total: number;
+  @ApiProperty({ description: 'Given on the bills, without the cancelled ones' }) discounts: number;
+  @ApiProperty({ description: 'Total of the cancelled bills' }) cancelled: number;
+}
 export class SessionView extends SessionRowView {
   @ApiProperty({ type: [CashMoveView] }) moves: CashMoveView[];
   @ApiProperty() note: string;
@@ -94,4 +107,5 @@ export class SessionView extends SessionRowView {
   @ApiProperty({ ...NULLABLE, description: 'Null while it is open, like the expected cash' }) cashSales: number | null;
   @ApiProperty() returnsCount: number;
   @ApiProperty(NULLABLE) cashRefunds: number | null;
+  @ApiProperty({ type: ClosingView, nullable: true, description: 'All that was paid at this register. Null while it is open' }) closing: ClosingView | null;
 }

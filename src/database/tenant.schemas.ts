@@ -77,6 +77,8 @@ export class Settings extends BaseRecord {
   @Prop({ type: DefaultTax }) tax?: DefaultTax;
   /** Bills end in a whole rupee or dollar. Missing: see roundsTotal(). */
   @Prop({ type: Boolean }) roundTotal?: boolean;
+  /** The most that people without `sale.discount` may give, in hundredths of a percent. Null or missing: no limit. */
+  @Prop({ type: Number }) discountLimitBps?: number | null;
   @Prop({ type: Onboarding, default: () => ({}) }) onboarding: Onboarding;
 }
 

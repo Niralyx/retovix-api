@@ -34,6 +34,14 @@ export class DiscountTooHigh extends Error {
   }
 }
 
+/** Cashiers may not give that much. */
+export class DiscountOverLimit extends Error {
+  /** Position of the line; null is the discount on the bill. */
+  constructor(readonly line: number | null) {
+    super('The discount is over the limit');
+  }
+}
+
 const discountOf = (discount: Discount | null, amount: number) => (!discount ? 0 : discount.type === 'percent' ? mulDiv(amount, discount.value, 10_000) : discount.value);
 const sum = (numbers: number[]) => numbers.reduce((all, one) => all + one, 0);
 
@@ -58,6 +66,18 @@ export function priceSale(lines: LineToPrice[], billDiscount: Discount | null, {
     const taxableMinor = inclusive ? amount - taxMinor : amount;
     return { amountMinor, discountMinor: discount, taxableMinor, taxMinor, totalMinor: taxableMinor + taxMinor };
   });
+}
+
+/**
+ * No line may have more than the limit as its own discount, and neither may the whole bill.
+ * What each line may have is rounded like its discount, so that the limit itself is always allowed.
+ */
+export function checkDiscountLimit(lines: { amountMinor: number; ownDiscountMinor: number; discountMinor: number }[], limitBps: number) {
+  const most = lines.map(({ amountMinor }) => mulDiv(amountMinor, limitBps, 10_000));
+  const over = lines.findIndex(({ ownDiscountMinor }, i) => ownDiscountMinor > (most[i] ?? 0));
+  if (over >= 0) throw new DiscountOverLimit(over);
+  const onAll = mulDiv(sum(lines.map(({ amountMinor }) => amountMinor)), limitBps, 10_000);
+  if (sum(lines.map(({ discountMinor }) => discountMinor)) > Math.max(onAll, sum(most))) throw new DiscountOverLimit(null);
 }
 
 /** By value. What rounding leaves over goes to the largest lines, one unit each, so that the parts add up exactly. */

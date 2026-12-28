@@ -54,6 +54,8 @@ export class CancelSaleDto {
 }
 export class BillingSettingsDto {
   @ApiProperty({ description: 'Round the total to a whole rupee, dollar and so on' }) @IsBoolean() roundTotal: boolean;
+  @ApiPropertyOptional({ ...NULLABLE, example: 10, description: 'The most that a cashier may give, in percent. Null: no limit. Left out: stays as it is' })
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Enter 0 to 100 percent' }) @Min(0, { message: 'Enter 0 to 100 percent' }) @Max(100, { message: 'Enter 0 to 100 percent' }) discountLimit?: number | null;
 }
 export class SalesQueryDto {
   @ApiPropertyOptional({ format: 'uuid', description: 'Only the bills of this customer' }) @IsOptional() @IsUUID() customerId?: string;
@@ -103,6 +105,7 @@ export class PosView {
   @ApiProperty() branch: string;
   @ApiProperty({ type: [PosCategoryView] }) categories: PosCategoryView[];
   @ApiProperty({ enum: ['charged', 'no_gstin', 'composition'], description: 'Why a shop in India charges no GST' }) tax: string;
+  @ApiProperty({ ...NULLABLE, description: 'The most discount that this person may give, in percent. Null: no limit' }) discountLimit: number | null;
 }
 
 export class TaxSummaryView {

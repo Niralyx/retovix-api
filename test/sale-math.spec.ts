@@ -1,8 +1,22 @@
-import { DiscountTooHigh, financialYear, type LineToPrice, numberSeries, priceSale, returnPart, returnRounding, roundTo, taxSummary } from '../src/modules/sales/sale-math';
+import { checkDiscountLimit, DiscountOverLimit, DiscountTooHigh, financialYear, type LineToPrice, numberSeries, priceSale, returnPart, returnRounding, roundTo, taxSummary } from '../src/modules/sales/sale-math';
 
 const line = (priceMinor: number, quantityMilli: number, rateBps = 0, discount: LineToPrice['discount'] = null): LineToPrice => ({ priceMinor, quantityMilli, rateBps, discount });
 const india = { inclusive: true, split: true };
 const total = (lines: { totalMinor: number }[]) => lines.reduce((sum, { totalMinor }) => sum + totalMinor, 0);
+
+it('allows a discount up to the limit, also when every line is rounded up', () => {
+  const given = (amountMinor: number, ownDiscountMinor: number, discountMinor = ownDiscountMinor) => ({ amountMinor, ownDiscountMinor, discountMinor });
+  // 10% of 0.05 is 0.005, rounded up to 0.01 on each of the three lines.
+  expect(() => checkDiscountLimit([given(5, 1), given(5, 1), given(5, 1)], 1000)).not.toThrow();
+  expect(() => checkDiscountLimit([given(1000, 100), given(1000, 0, 100)], 1000)).not.toThrow();
+  const problem = (lines: Parameters<typeof checkDiscountLimit>[0], limit: number) => {
+    try { checkDiscountLimit(lines, limit); } catch (error) { return error instanceof DiscountOverLimit ? error.line : error; }
+    return undefined;
+  };
+  expect(problem([given(1000, 100), given(1000, 101)], 1000)).toBe(1);
+  expect(problem([given(1000, 100), given(1000, 0, 101)], 1000)).toBeNull();
+  expect(problem([given(1000, 1)], 0)).toBe(0);
+});
 
 it('takes the tax out of an inclusive price, in two equal halves', () => {
   // 1.5 kg at 90.00 with 5%: 135.00 × 5 ÷ 105 ÷ 2 = 3.2143 each

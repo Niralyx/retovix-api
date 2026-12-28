@@ -8,7 +8,7 @@ import { Category, Product, ProductVariant } from '../items/items.schemas';
 import { inOrder, ItemsService } from '../items/items.service';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { StockBalance } from '../stock/stock.schemas';
-import { SaleQuotesService, taxState, variantName } from './sale-quotes.service';
+import { discountLimit, limitView, SaleQuotesService, taxState, variantName } from './sale-quotes.service';
 import type { PosItemPageView, PosItemsQueryDto, PosItemView, PosScanQueryDto, PosView } from './sales.dto';
 
 const PAGE = 24;
@@ -23,7 +23,7 @@ export class PosItemsService {
     const { tenant, db } = business;
     const [{ _id, registerName, branchName }, settings, used] = await Promise.all([this.quotes.session(business, sessionId), db.model(Settings).findById(tenant._id).orFail().lean(), db.model(Product).distinct('categoryId', onSale)]);
     const categories = await db.model(Category).find({ _id: { $in: used } }).sort({ key: 1 }).lean();
-    return { sessionId: _id, register: registerName, branch: branchName, categories: categories.map((category) => ({ id: category._id, name: category.name })), tax: taxState(settings) };
+    return { sessionId: _id, register: registerName, branch: branchName, categories: categories.map((category) => ({ id: category._id, name: category.name })), tax: taxState(settings), discountLimit: limitView(discountLimit(business, settings)) };
   }
 
   async list(business: CurrentBusinessInfo, { sessionId, search, categoryId, page }: PosItemsQueryDto): Promise<PosItemPageView> {

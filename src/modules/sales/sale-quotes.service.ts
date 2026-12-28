@@ -8,7 +8,7 @@ import type { CurrentBusinessInfo } from '../organization/access/business.guard'
 import { RegisterSession } from '../registers/registers.schemas';
 import { quantityProblem } from '../stock/stock-items.service';
 import { StockBalance } from '../stock/stock.schemas';
-import { type Discount, DiscountTooHigh, type PricedLine, priceSale, roundTo, taxSummary } from './sale-math';
+import { checkDiscountLimit, type Discount, DiscountOverLimit, DiscountTooHigh, type PricedLine, priceSale, roundTo, taxSummary } from './sale-math';
 import type { DiscountDto, QuoteDto, QuoteView } from './sales.dto';
 
 /** A shop in India charges GST only with a GSTIN, and never in the composition scheme. */
@@ -21,6 +21,10 @@ export const variantName = ({ name }: Pick<Product, 'name'>, { options }: Pick<P
 
 /** Shops with rupees round to whole ones, until they switch it off. */
 export const roundsTotal = ({ roundTotal, currency }: Pick<Settings, 'roundTotal' | 'currency'>) => roundTotal ?? currency === 'INR';
+
+export const limitView = (limitBps: number | null | undefined) => (typeof limitBps === 'number' ? limitBps / 100 : null);
+/** The most discount this person may give, in hundredths of a percent. Null: no limit. */
+export const discountLimit = ({ can }: Pick<CurrentBusinessInfo, 'can'>, { discountLimitBps }: Pick<Settings, 'discountLimitBps'>) => (can('sale.discount') ? null : discountLimitBps ?? null);
 
 /** Prices a bill from what is saved now: nothing about money is taken from the browser. */
 @Injectable()
@@ -46,7 +50,8 @@ export class SaleQuotesService {
     };
   }
 
-  async price({ tenant, db }: CurrentBusinessInfo, { lines, discount }: QuoteDto) {
+  async price(business: CurrentBusinessInfo, { lines, discount }: QuoteDto) {
+    const { tenant, db } = business;
     const [variants, settings, units, rates] = await Promise.all([
       db.model(ProductVariant).find({ _id: { $in: lines.map(({ variantId }) => variantId) } }).lean(), db.model(Settings).findById(tenant._id).orFail().lean(), db.model(Unit).find().lean(), db.model(TaxRate).find().lean(),
     ]);
@@ -54,6 +59,7 @@ export class SaleQuotesService {
     const digits = currencyDigits(settings.currency);
     const taxed = taxState(settings) === 'charged';
     const rules = { inclusive: settings.tax?.inclusive ?? true, split: settings.address.country === 'IN' };
+    const limit = discountLimit(business, settings);
     const errors: FieldError[] = [];
     const discountOf = (field: string, given: DiscountDto | null): Discount | null => {
       if (!given?.value) return null;
@@ -90,13 +96,17 @@ export class SaleQuotesService {
       const priced = priceSale(found, onBill, rules);
       const own = onBill ? priceSale(found, null, rules) : priced;
       const all = found.map((line, i) => ({ ...line, ...(priced[i] as PricedLine), ownDiscountMinor: own[i]?.discountMinor ?? 0 }));
+      if (limit !== null) checkDiscountLimit(all, limit);
       const add = (field: 'amountMinor' | 'discountMinor' | 'taxMinor' | 'totalMinor') => all.reduce((sum, line) => sum + line[field], 0);
       const exact = add('totalMinor');
       const roundToMinor = roundsTotal(settings) ? 10 ** digits : 1;
       const totalMinor = roundTo(exact, roundToMinor);
       return { lines: all, digits, rules, settings, totals: { amountMinor: add('amountMinor'), discountMinor: add('discountMinor'), taxMinor: add('taxMinor'), roundingMinor: totalMinor - exact, roundToMinor, totalMinor } };
     } catch (error) {
-      if (error instanceof DiscountTooHigh) throw AppError.onField('VALIDATION_FAILED', error.line === null ? 'discount' : `lines.${error.line}.discount`, 'The discount is higher than the amount');
+      if (error instanceof DiscountTooHigh || error instanceof DiscountOverLimit) {
+        const message = error instanceof DiscountTooHigh ? 'The discount is higher than the amount' : limit ? `You can give at most ${limit / 100}% discount` : 'You cannot give discounts';
+        throw AppError.onField('VALIDATION_FAILED', error.line === null ? 'discount' : `lines.${error.line}.discount`, message);
+      }
       throw error;
     }
   }
