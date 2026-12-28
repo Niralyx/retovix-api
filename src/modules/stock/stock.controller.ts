@@ -5,8 +5,9 @@ import { CurrentBusiness, type CurrentBusinessInfo } from '../organization/acces
 import type { Permission } from '../organization/access/permissions';
 import { CurrentUser, type CurrentUserInfo } from '../organization/auth/current-user.decorator';
 import { StockAdjustmentsService } from './stock-adjustments.service';
+import { StockHistoryService } from './stock-history.service';
 import { StockItemsService } from './stock-items.service';
-import { StockAdjustmentDto, StockAdjustmentPageView, StockAdjustmentQueryDto, StockAdjustmentView, StockOptionsView, StockPageView, StockQueryDto } from './stock.dto';
+import { StockAdjustmentDto, StockAdjustmentPageView, StockAdjustmentQueryDto, StockAdjustmentView, StockHistoryQueryDto, StockHistoryView, StockOptionsView, StockPageView, StockQueryDto } from './stock.dto';
 
 const see: Permission[] = ['stock.view'];
 /** They show what the stock has cost. */
@@ -16,7 +17,7 @@ const manage: Permission[] = ['stock.manage'];
 @ApiTags('10. Shop: stock')
 @Controller('tenant/stock')
 export class StockController {
-  constructor(private readonly items: StockItemsService, private readonly adjustments: StockAdjustmentsService) {}
+  constructor(private readonly items: StockItemsService, private readonly adjustments: StockAdjustmentsService, private readonly histories: StockHistoryService) {}
 
   @Get()
   @Endpoint({ summary: 'Stock of one store', message: 'Stock loaded.', data: StockPageView, business: see, errors: ['VALIDATION_FAILED'], description: 'Active items with stock tracking, each variant as a row. Sorted by name.' })
@@ -29,6 +30,12 @@ export class StockController {
   @Endpoint({ summary: 'Stores and the business day', message: 'Lists loaded.', data: StockOptionsView, business: see })
   options(@CurrentBusiness() current: CurrentBusinessInfo) {
     return this.items.options(current);
+  }
+
+  @Get('history/:itemId')
+  @Endpoint({ summary: 'Stock history of an item', message: 'History loaded.', data: StockHistoryView, business: see, errors: ['VALIDATION_FAILED'], description: 'Every time its stock changed, newest first. Shows no costs.' })
+  history(@CurrentBusiness() current: CurrentBusinessInfo, @Param('itemId') itemId: string, @Query() query: StockHistoryQueryDto) {
+    return this.histories.view(current, itemId, query);
   }
 
   @Get('adjustments')

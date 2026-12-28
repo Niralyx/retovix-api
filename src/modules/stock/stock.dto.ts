@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { DaysQueryDto } from '../../common/http/days';
 import { Trim } from '../../common/http/validation';
 
 const NULLABLE = { type: Number, nullable: true } as const;
@@ -82,6 +83,42 @@ export class StockAdjustmentRowView {
   @ApiProperty() createdBy: string;
   @ApiProperty() createdAt: string;
   @ApiProperty({ description: 'Its stock was put back' }) reversed: boolean;
+}
+export class StockHistoryQueryDto extends DaysQueryDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'One store. Without it: all that you may see' }) @IsOptional() @IsUUID(undefined, { message: 'Select a store' }) branchId?: string;
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID(undefined, { message: 'Select a variant' }) variantId?: string;
+  @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
+}
+export class StockMoveView {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty({ description: 'When it was saved' }) at: string;
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-01', description: 'Set when it was entered for another business day' }) forDate: string | null;
+  @ApiProperty() store: string;
+  @ApiProperty({ example: 'M / Red', description: 'Empty for an item without variants' }) variant: string;
+  @ApiProperty({ example: -2, description: 'Less than 0 went out' }) change: number;
+  @ApiProperty({ description: 'In that store, after it' }) after: number;
+  @ApiProperty({ enum: ['adjustment', 'import', 'sale', 'return'] }) source: 'adjustment' | 'import' | 'sale' | 'return';
+  @ApiProperty({ description: 'A cancelled bill, or an adjustment or import that was undone' }) undone: boolean;
+  @ApiProperty({ format: 'uuid', description: 'Of the bill, return, adjustment or import' }) refId: string;
+  @ApiProperty({ example: 'C1/26-27/00042', description: 'Its number, or the file name of an import' }) number: string;
+  @ApiProperty({ description: 'Empty when it is not known' }) by: string;
+  @ApiProperty({ description: 'Adjustments: one of their reasons. Returns and cancelled bills: what was written down' }) reason: string;
+}
+class StockChoiceView {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty() name: string;
+}
+export class StockHistoryView {
+  @ApiProperty() name: string;
+  @ApiProperty() unit: string;
+  @ApiProperty({ description: 'Now, in the chosen stores and variants' }) onHand: number;
+  @ApiProperty({ type: [StockChoiceView], description: 'That you may see, also closed ones' }) stores: StockChoiceView[];
+  @ApiProperty({ type: [StockChoiceView], description: 'Empty for an item without variants' }) variants: StockChoiceView[];
+  @ApiProperty({ example: '2026-12-25', description: 'In the timezone of the business' }) today: string;
+  @ApiProperty({ type: [StockMoveView] }) items: StockMoveView[];
+  @ApiProperty() total: number;
+  @ApiProperty() page: number;
+  @ApiProperty() pageSize: number;
 }
 export class StockAdjustmentPageView {
   @ApiProperty({ type: [StockAdjustmentRowView] }) items: StockAdjustmentRowView[];

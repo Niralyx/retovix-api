@@ -9,9 +9,10 @@ import { CheckoutService } from './checkout.service';
 import { HeldBillsService } from './held-bills.service';
 import { PosItemsService } from './pos-items.service';
 import { SaleCancelService } from './sale-cancel.service';
+import { SaleFiltersService } from './sale-filters.service';
 import { SaleReturnsService } from './sale-returns.service';
 import { SaleQuotesService } from './sale-quotes.service';
-import { BillingSettingsDto, CancelSaleDto, CheckoutDto, HeldBillView, HeldListView, HeldQueryDto, HeldRowView, HoldDto, PosItemPageView, PosItemsQueryDto, PosItemView, PosScanQueryDto, PosView, QuoteDto, QuoteView, ReturnDto, ReturnPageView, ReturnQuoteDto, ReturnView, SalePageView, SalesQueryDto, SaleView, TotalsView } from './sales.dto';
+import { BillingSettingsDto, CancelSaleDto, CheckoutDto, HeldBillView, HeldListView, HeldQueryDto, HeldRowView, HoldDto, PosItemPageView, PosItemsQueryDto, PosItemView, PosScanQueryDto, PosView, QuoteDto, QuoteView, ReturnDto, ReturnPageView, ReturnQuoteDto, ReturnView, SalePageView, SaleFiltersView, SalesQueryDto, SaleView, TotalsView } from './sales.dto';
 import { SalesService } from './sales.service';
 
 const bill: Permission[] = ['pos.use'];
@@ -25,7 +26,7 @@ const manage: Permission[] = ['business.manage'];
 export class SalesController {
   constructor(
     private readonly items: PosItemsService, private readonly quotes: SaleQuotesService, private readonly checkouts: CheckoutService, private readonly sales: SalesService,
-    private readonly returns: SaleReturnsService, private readonly cancels: SaleCancelService, private readonly held: HeldBillsService, private readonly settings: BillingSettingsService,
+    private readonly returns: SaleReturnsService, private readonly cancels: SaleCancelService, private readonly filters: SaleFiltersService, private readonly held: HeldBillsService, private readonly settings: BillingSettingsService,
   ) {}
 
   @Get('pos/sessions/:id')
@@ -101,6 +102,12 @@ export class SalesController {
   @Endpoint({ summary: 'Change the billing preferences', message: 'Billing preferences saved.', data: BillingSettingsDto, business: manage, errors: ['VALIDATION_FAILED'], description: 'For new bills. Saved ones stay as they are.' })
   saveBillingSettings(@CurrentBusiness() current: CurrentBusinessInfo, @Body() body: BillingSettingsDto) {
     return this.settings.save(current, body);
+  }
+
+  @Get('sale-filters')
+  @Endpoint({ summary: 'What bills and returns can be filtered by', message: 'Filters loaded.', data: SaleFiltersView, business: see })
+  saleFilters(@CurrentBusiness() current: CurrentBusinessInfo) {
+    return this.filters.options(current);
   }
 
   @Get('sales')

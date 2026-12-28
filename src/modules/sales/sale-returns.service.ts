@@ -15,6 +15,7 @@ import { quantityProblem, today } from '../stock/stock-items.service';
 import { postStock, prepareBalances } from '../stock/stock-ledger';
 import { Counter } from '../stock/stock.schemas';
 import { numberSeries, returnPart, returnRounding } from './sale-math';
+import { limitedTo, pageOf, paidBy } from './sale-filters.service';
 import { SaleQuotesService, totalsView } from './sale-quotes.service';
 import type { ReturnDto, ReturnPageView, ReturnQuoteDto, ReturnView, SalesQueryDto } from './sales.dto';
 import { Payment, Sale, SaleReturn } from './sales.schemas';
@@ -92,11 +93,12 @@ export class SaleReturnsService {
     return this.view(business, id);
   }
 
-  async list(business: CurrentBusinessInfo, { search, page }: SalesQueryDto): Promise<ReturnPageView> {
+  async list(business: CurrentBusinessInfo, query: SalesQueryDto): Promise<ReturnPageView> {
     const { db } = business;
+    const { search, method, page } = query;
     const text = containing(search);
-    const filter = { ...inBranches(business), ...(search && { $or: [{ number: text }, { saleNumber: text }] }) };
-    const [total, found, { digits }] = await Promise.all([db.model(SaleReturn).countDocuments(filter), db.model(SaleReturn).find(filter).sort({ returnedAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(), this.settings(business)]);
+    const filter = { ...limitedTo(business, query, 'returnedAt'), ...(search && { $or: [{ number: text }, { saleNumber: text }] }) };
+    const [{ total, found }, { digits }] = await Promise.all([pageOf(db.model(SaleReturn), filter, { returnedAt: -1, _id: -1 }, page, PAGE, method && paidBy(method, 'return')), this.settings(business)]);
     const payments = await db.model(Payment).find({ returnId: { $in: found.map(({ _id }) => _id) } }).lean();
     return {
       total, page, pageSize: PAGE,

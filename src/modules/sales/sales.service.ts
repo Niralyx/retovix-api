@@ -10,6 +10,7 @@ import type { CurrentBusinessInfo } from '../organization/access/business.guard'
 import { RegisterSession } from '../registers/registers.schemas';
 import { today } from '../stock/stock-items.service';
 import { StockMovement } from '../stock/stock.schemas';
+import { limitedTo, pageOf, paidBy } from './sale-filters.service';
 import { totalsView } from './sale-quotes.service';
 import type { SaleCustomerView, SalePageView, SalesQueryDto, SaleView, SellerView, SoldLineView } from './sales.dto';
 import { Payment, Sale, type SaleCustomer, type SaleLine, SaleReturn, type SaleSeller } from './sales.schemas';
@@ -19,10 +20,11 @@ const PAGE = 25;
 /** Saved bills. */
 @Injectable()
 export class SalesService {
-  async list(business: CurrentBusinessInfo, { search, customerId, page }: SalesQueryDto): Promise<SalePageView> {
+  async list(business: CurrentBusinessInfo, query: SalesQueryDto): Promise<SalePageView> {
     const { db } = business;
-    const filter = { ...inBranches(business), ...(customerId && { customerId }), ...(search && { $or: matching(search) }) };
-    const [total, sales, digits] = await Promise.all([db.model(Sale).countDocuments(filter), db.model(Sale).find(filter).sort({ soldAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(), this.digits(business)]);
+    const { search, customerId, method, page } = query;
+    const filter = { ...limitedTo(business, query, 'soldAt'), ...(customerId && { customerId }), ...(search && { $or: matching(search) }) };
+    const [{ total, found: sales }, digits] = await Promise.all([pageOf(db.model(Sale), filter, { soldAt: -1, _id: -1 }, page, PAGE, method && paidBy(method, 'sale')), this.digits(business)]);
     const payments = await db.model(Payment).find({ saleId: { $in: sales.map(({ _id }) => _id) }, returnId: null }).lean();
     return {
       total, page, pageSize: PAGE,

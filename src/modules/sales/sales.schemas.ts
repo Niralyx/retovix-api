@@ -199,6 +199,7 @@ sales.index({ number: 1 }, { unique: true });
 sales.index({ requestKey: 1 }, { unique: true });
 sales.index({ soldAt: 1 });
 sales.index({ branchId: 1, soldAt: 1 });
+sales.index({ cashierId: 1, soldAt: 1 });
 sales.index({ customerId: 1, soldAt: 1 }, { partialFilterExpression: { customerId: { $exists: true } } });
 const returns = SchemaFactory.createForClass(SaleReturn);
 returns.index({ number: 1 }, { unique: true });

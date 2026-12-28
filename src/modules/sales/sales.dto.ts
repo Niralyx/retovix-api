@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { DaysQueryDto } from '../../common/http/days';
 import { Trim } from '../../common/http/validation';
 import { PAYMENT_METHODS, type PaymentMethod } from './sales.schemas';
 
@@ -57,10 +58,23 @@ export class BillingSettingsDto {
   @ApiPropertyOptional({ ...NULLABLE, example: 10, description: 'The most that a cashier may give, in percent. Null: no limit. Left out: stays as it is' })
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Enter 0 to 100 percent' }) @Min(0, { message: 'Enter 0 to 100 percent' }) @Max(100, { message: 'Enter 0 to 100 percent' }) discountLimit?: number | null;
 }
-export class SalesQueryDto {
+export class SalesQueryDto extends DaysQueryDto {
   @ApiPropertyOptional({ format: 'uuid', description: 'Only the bills of this customer' }) @IsOptional() @IsUUID() customerId?: string;
+  @ApiPropertyOptional({ format: 'uuid', description: 'One store. Without it: all that you may see' }) @IsOptional() @IsUUID(undefined, { message: 'Select a store' }) branchId?: string;
+  @ApiPropertyOptional({ format: 'uuid', description: 'Who made the bill or return' }) @IsOptional() @IsUUID() cashierId?: string;
+  @ApiPropertyOptional({ enum: PAYMENT_METHODS, description: 'Paid with it, also as a part. Returns: paid back with it' }) @IsOptional() @IsIn(PAYMENT_METHODS) method?: PaymentMethod;
   @ApiPropertyOptional({ description: 'Part of the bill number, or of the name or phone number of the customer' }) @IsOptional() @Trim() @IsString() @MaxLength(30) search = '';
   @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
+}
+
+class FilterChoiceView {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty() name: string;
+}
+export class SaleFiltersView {
+  @ApiProperty({ type: [FilterChoiceView], description: 'That you may see, also closed ones' }) stores: FilterChoiceView[];
+  @ApiProperty({ type: [FilterChoiceView], description: 'Everyone who made a bill or return there, also who left' }) cashiers: FilterChoiceView[];
+  @ApiProperty({ example: '2026-12-25', description: 'In the timezone of the business' }) today: string;
 }
 
 export class ReturnLineDto {

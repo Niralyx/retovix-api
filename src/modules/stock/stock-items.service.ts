@@ -89,7 +89,8 @@ export class StockItemsService {
 }
 
 /** The business day, YYYY-MM-DD. */
-export const today = (timezone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export const today = (timezone: string) => dayOf(new Date(), timezone);
+export const dayOf = (moment: Date, timezone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(moment);
 
 /** What is wrong with a quantity of this item, if something is. */
 export function quantityProblem(quantity: number, { decimals, unit }: Pick<StockItem, 'decimals' | 'unit'>) {
