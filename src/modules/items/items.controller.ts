@@ -6,6 +6,8 @@ import type { UploadedPicture } from '../../common/utils/picture';
 import { CurrentBusiness, type CurrentBusinessInfo } from '../organization/access/business.guard';
 import type { Permission } from '../organization/access/permissions';
 import { IMAGE_MAX_BYTES, ItemImagesService } from './item-images.service';
+import { ItemLabelQueryDto, ItemLabelView, MakeBarcodesDto } from './item-labels.dto';
+import { ItemLabelsService } from './item-labels.service';
 import { ItemListsService } from './item-lists.service';
 import { ITEM_LISTS, ItemDto, ItemImageView, ItemNameDto, ItemOptionsView, ItemPageView, ItemQueryDto, ItemSetupView, ItemStatusDto, ItemView, UnitDto, UploadedItemImageView } from './items.dto';
 import { ItemsService } from './items.service';
@@ -16,7 +18,7 @@ const manage: Permission[] = ['item.manage'];
 @ApiTags('8. Shop: items')
 @Controller('tenant')
 export class ItemsController {
-  constructor(private readonly items: ItemsService, private readonly lists: ItemListsService, private readonly images: ItemImagesService) {}
+  constructor(private readonly items: ItemsService, private readonly lists: ItemListsService, private readonly images: ItemImagesService, private readonly labels: ItemLabelsService) {}
 
   @Get('items')
   @Endpoint({ summary: 'Items', message: 'Items loaded.', data: ItemPageView, business: see, errors: ['VALIDATION_FAILED'], description: 'Sorted by name. Cost prices are null without the permission `cost.view`.' })
@@ -57,6 +59,18 @@ export class ItemsController {
   @Endpoint({ summary: 'Delete an item', message: 'Item deleted.', business: manage, errors: ['ITEM_HAS_STOCK'], description: 'With its variants and pictures. One with a stock history can only become inactive.' })
   remove(@CurrentBusiness() current: CurrentBusinessInfo, @Param('id') id: string) {
     return this.items.remove(current, id);
+  }
+
+  @Get('item-labels')
+  @Endpoint({ summary: 'Items for printing labels', message: 'Items loaded.', data: [ItemLabelView], business: manage, errors: ['VALIDATION_FAILED'], description: 'Active items by name, each variant on its own. At most 20 items.' })
+  labelList(@CurrentBusiness() current: CurrentBusinessInfo, @Query() query: ItemLabelQueryDto) {
+    return this.labels.list(current, query);
+  }
+
+  @Post('item-labels/barcodes')
+  @Endpoint({ summary: 'Make barcodes', message: 'Barcodes saved.', data: [ItemLabelView], business: manage, errors: ['VALIDATION_FAILED'], description: 'Saves an EAN that starts with 200 with every variant that has no barcode. Such numbers are only for use inside one shop.' })
+  makeBarcodes(@CurrentBusiness() current: CurrentBusinessInfo, @Body() { variantIds }: MakeBarcodesDto) {
+    return this.labels.makeBarcodes(current, variantIds);
   }
 
   @Get('item-options')
