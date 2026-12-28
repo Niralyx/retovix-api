@@ -23,6 +23,8 @@ import { JobsModule } from './modules/jobs/jobs.module';
 import { MailModule } from './modules/mail/mail.module';
 import { BusinessGuard } from './modules/organization/access/business.guard';
 import { OrganizationAuthGuard } from './modules/organization/auth/organization-auth.guard';
+import { OrganizationBillingModule } from './modules/organization/billing/organization-billing.module';
+import { PlanGuard } from './modules/organization/billing/plan.guard';
 import { OrganizationModule } from './modules/organization/organization.module';
 
 @Module({})
@@ -34,14 +36,15 @@ export class AppModule {
         DatabaseModule.forRoot(env), JobsModule, MailModule, AlertsModule,
         // Counted per API process. Move to a shared store before running more than one.
         ThrottlerModule.forRoot([{ ttl: 60_000, limit: env.rateLimit }]),
-        OrganizationModule, ItemsModule, StockModule, RegistersModule, StoresModule, SalesModule, CustomersModule, ReportsModule, DataExportModule, StaffModule, ReleasesModule, AdminModule, HealthModule,
+        OrganizationModule, OrganizationBillingModule, ItemsModule, StockModule, RegistersModule, StoresModule, SalesModule, CustomersModule, ReportsModule, DataExportModule, StaffModule, ReleasesModule, AdminModule, HealthModule,
       ],
       providers: [
-        // In this order: first the limit, then sign-in, then the open business.
+        // In this order: first the limit, then sign-in, then the open business and its plan.
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_GUARD, useClass: OrganizationAuthGuard },
         { provide: APP_GUARD, useClass: AdminGuard },
         { provide: APP_GUARD, useClass: BusinessGuard },
+        { provide: APP_GUARD, useClass: PlanGuard },
         { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
         { provide: APP_FILTER, useClass: ErrorFilter },
       ],

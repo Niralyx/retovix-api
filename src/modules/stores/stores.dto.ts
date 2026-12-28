@@ -56,6 +56,7 @@ export class StoreView extends StoreDto {
 }
 
 export class StorePriceView {
+  @ApiProperty({ type: Number, nullable: true, example: 5, description: 'Most open stores of the plan. Null: no limit' }) maxStores: number | null;
   @ApiProperty({ example: 'Professional' }) planName: string;
   @ApiProperty({ enum: BILLING_CYCLES }) billing: BillingCycle;
   @ApiProperty({ enum: SUBSCRIPTION_STATES }) status: (typeof SUBSCRIPTION_STATES)[number];

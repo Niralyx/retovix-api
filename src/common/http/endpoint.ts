@@ -2,6 +2,7 @@ import { applyDecorators, HttpCode, SetMetadata, type Type } from '@nestjs/commo
 import { ApiBearerAuth, ApiCookieAuth, ApiExtraModels, ApiOperation, ApiResponse, getSchemaPath } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Permission } from '../../modules/organization/access/permissions';
+import type { PlanFeature } from '../../modules/organization/billing/plans';
 import { type ErrorCode, ERRORS } from '../errors/error-codes';
 import { ErrorResponse, SuccessResponse } from './api-response';
 
@@ -11,6 +12,7 @@ export const CHECK_ORIGIN = 'endpoint:check-origin';
 export const ADMIN = 'endpoint:admin';
 export const MESSAGE = 'endpoint:message';
 export const BUSINESS_PERMISSIONS = 'endpoint:business-permissions';
+export const PLAN_FEATURE = 'endpoint:plan-feature';
 
 export interface EndpointOptions {
   summary: string;
@@ -26,6 +28,8 @@ export interface EndpointOptions {
   public?: boolean;
   /** Works on the open business, for members with one of these permissions. See BusinessGuard. */
   business?: Permission[];
+  /** With `business`: only on plans with this feature. See PlanGuard. */
+  plan?: PlanFeature;
   /** For the owner console only. A token of a shop does not work here. */
   admin?: boolean;
   /** Sets or reads the refresh cookie, or belongs to signing in: only our own pages may call it. */
@@ -36,12 +40,13 @@ export interface EndpointOptions {
 
 /** Access, limits, response and Swagger of an endpoint in one place, so they cannot disagree. */
 export function Endpoint(options: EndpointOptions) {
-  const { summary, description, message, data, status = 200, errors = [], cookie, strict, business } = options;
+  const { summary, description, message, data, status = 200, errors = [], cookie, strict, business, plan } = options;
   const codes: ErrorCode[] = [
     ...errors,
     ...(options.public ? [] : (['UNAUTHENTICATED'] as const)),
     ...(cookie ? (['WRONG_ORIGIN'] as const) : []),
     ...(business ? (['NO_BUSINESS_OPEN', 'NOT_FOUND', 'FORBIDDEN', 'ORGANIZATION_NOT_READY', 'ORGANIZATION_SUSPENDED'] as const) : []),
+    ...(plan ? (['PLAN_FEATURE_MISSING'] as const) : []),
     'TOO_MANY_REQUESTS', 'INTERNAL_ERROR',
   ];
   const model = Array.isArray(data) ? data[0] : data;
@@ -53,6 +58,7 @@ export function Endpoint(options: EndpointOptions) {
     SetMetadata(ADMIN, Boolean(options.admin)),
     SetMetadata(CHECK_ORIGIN, Boolean(cookie)),
     SetMetadata(BUSINESS_PERMISSIONS, business),
+    SetMetadata(PLAN_FEATURE, plan),
     ...(strict ? [Throttle({ default: { ttl: 60_000, limit: () => Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE || 10) } })] : []),
     ApiOperation({ summary, ...describe(description, business) }),
     ...(options.public ? [] : [ApiBearerAuth()]),

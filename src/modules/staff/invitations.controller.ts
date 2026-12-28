@@ -21,7 +21,7 @@ export class InvitationsController {
   @Post('accept')
   @Endpoint({
     summary: 'Accept an invitation', message: 'Welcome.', data: AcceptedInvitationView, public: true, strict: true, cookie: 'sets',
-    errors: ['VALIDATION_FAILED', 'LINK_INVALID', 'WEAK_PASSWORD', 'WRONG_PASSWORD', 'ACCOUNT_LOCKED', 'ORGANIZATION_SUSPENDED', 'CONFLICT'],
+    errors: ['VALIDATION_FAILED', 'LINK_INVALID', 'WEAK_PASSWORD', 'WRONG_PASSWORD', 'ACCOUNT_LOCKED', 'ORGANIZATION_SUSPENDED', 'PLAN_PEOPLE_FULL', 'CONFLICT'],
     description: 'Creates the account, or uses the one of this address with its password. Signs in and sets the refresh cookie.',
   })
   async accept(@Body() body: AcceptInvitationDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {

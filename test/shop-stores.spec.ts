@@ -36,16 +36,24 @@ it('adds a store for the price that was accepted, and counts it in the plan', as
   expect(Object.keys(wrong((await shop.call('post', '/stores', { ...store({ name: 'Third', code: 'T3', postalCode: '12' }), priceMinor: 479_700 }).expect(400)).body))).toEqual(['postalCode']);
 });
 
-it('adds nothing after the trial, and is free on the free plan', async () => {
+it('adds nothing after the trial, and no second store on the free plan', async () => {
   const shop = await openShop(t);
   await plan(shop.id, { ...PAID, status: 'trialing', trialEndsAt: new Date(Date.now() - 1000) });
   expect((await shop.call('post', '/stores', { ...store(), priceMinor: 319_800 }).expect(402)).body.code).toBe('PAYMENT_REQUIRED');
   await plan(shop.id, { plan: 'free', status: 'active' });
-  await shop.call('post', '/stores', { ...store(), priceMinor: 0 }).expect(201);
+  expect((await stores(shop)).price).toMatchObject({ maxStores: 1, oneMoreMinor: 0 });
+  expect((await shop.call('post', '/stores', { ...store(), priceMinor: 0 }).expect(409)).body.code).toBe('PLAN_STORES_FULL');
+  // Two at the same moment, with room for one.
+  await plan(shop.id, { ...PAID, plan: 'professional' });
+  const add = (n: number, priceMinor: number) => shop.call('post', '/stores', { ...store({ name: `Store ${n}`, code: `S${n}` }), priceMinor });
+  for (const n of [2, 3, 4]) await add(n, 159_900 * n).expect(201);
+  const both = await Promise.all([add(5, 159_900 * 5), add(6, 159_900 * 5)]);
+  expect(both.map(({ status }) => status).sort()).toEqual([201, 409]);
+  expect((await add(7, 159_900 * 6).expect(409)).body.code).toBe('PLAN_STORES_FULL');
   // The copy for the plan repairs itself.
   await t.connection.collection<{ _id: string }>('tenants').updateOne({ _id: shop.id }, { $set: { branchesCount: 9 } });
   await stores(shop);
-  expect(await counted(shop.id)).toBe(2);
+  expect(await counted(shop.id)).toBe(5);
 });
 
 it('sells in the new store from its own stock, with its own address on the bill', async () => {

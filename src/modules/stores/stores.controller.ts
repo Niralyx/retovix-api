@@ -22,7 +22,7 @@ export class StoresController {
 
   @Post()
   @Endpoint({
-    summary: 'Add a store', status: 201, message: 'Store added.', data: StoresView, business, errors: ['VALIDATION_FAILED', 'PAYMENT_REQUIRED', 'PLAN_PRICE_CHANGED'],
+    summary: 'Add a store', status: 201, message: 'Store added.', data: StoresView, business, errors: ['VALIDATION_FAILED', 'PAYMENT_REQUIRED', 'PLAN_PRICE_CHANGED', 'PLAN_STORES_FULL'],
     description: 'It works at once. `priceMinor` is the new price that the owner has accepted. Items are shared by all stores; the stock of the new one starts empty.',
   })
   create(@CurrentBusiness() current: CurrentBusinessInfo, @Body() body: NewStoreDto) {
@@ -40,7 +40,7 @@ export class StoresController {
 
   @Patch(':id/status')
   @Endpoint({
-    summary: 'Close a store or open it again', message: 'Store saved.', data: StoresView, business, errors: ['VALIDATION_FAILED', 'LAST_STORE', 'STORE_REGISTER_OPEN', 'STORE_HAS_HELD_BILLS', 'PAYMENT_REQUIRED', 'PLAN_PRICE_CHANGED'],
+    summary: 'Close a store or open it again', message: 'Store saved.', data: StoresView, business, errors: ['VALIDATION_FAILED', 'LAST_STORE', 'STORE_REGISTER_OPEN', 'STORE_HAS_HELD_BILLS', 'PAYMENT_REQUIRED', 'PLAN_PRICE_CHANGED', 'PLAN_STORES_FULL'],
     description: 'A closed store costs nothing and sells nothing. Its bills, stock and reports stay.',
   })
   setActive(@CurrentBusiness() current: CurrentBusinessInfo, @Param('id') id: string, @Body() body: StoreStatusDto) {

@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsIn } from 'class-validator';
-import { BILLING_CYCLES, type BillingCycle, type Plan, PLAN_CODES } from './plans';
+import { BILLING_CYCLES, type BillingCycle, type Plan, PLAN_CODES, PLAN_FEATURES, type PlanFeature, type PlanLimits } from './plans';
 
 export class ChangePlanDto {
   @ApiProperty({ enum: PLAN_CODES, example: 'premium' })
@@ -12,7 +12,13 @@ export class ChangePlanDto {
   billing: BillingCycle;
 }
 
-export class PlanView {
+class PlanLimitsView implements PlanLimits {
+  @ApiProperty({ type: Number, nullable: true, example: 5, description: 'Most open stores. Null: no limit' }) maxStores: number | null;
+  @ApiProperty({ type: Number, nullable: true, example: 25, description: 'Most people, with the owner and open invitations. Null: no limit' }) maxPeople: number | null;
+  @ApiProperty({ enum: PLAN_FEATURES, isArray: true, description: 'Parts of the app that not every plan has' }) features: PlanFeature[];
+}
+
+export class PlanView extends PlanLimitsView {
   @ApiProperty({ enum: PLAN_CODES }) code: Plan;
   @ApiProperty({ example: 'Professional' }) name: string;
   @ApiProperty({ example: 'INR' }) currency: string;
@@ -23,7 +29,7 @@ export class PlanView {
 
 export const SUBSCRIPTION_STATES = ['active', 'trialing', 'trial_ended'] as const;
 
-export class SubscriptionView {
+export class SubscriptionView extends PlanLimitsView {
   @ApiProperty({ format: 'uuid' }) tenantId: string;
   @ApiProperty({ enum: PLAN_CODES }) plan: Plan;
   @ApiProperty({ example: 'Professional' }) planName: string;

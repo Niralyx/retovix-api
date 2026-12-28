@@ -28,8 +28,8 @@ export class OrganizationBillingController {
   @Patch('organizations/:id/subscription')
   @Endpoint({
     summary: 'Change plan or billing cycle', message: 'Plan changed.', data: SubscriptionView,
-    description: 'Free of charge while the 15-day trial runs. After it, a paid plan answers 402, because online payment is not built yet.',
-    errors: ['VALIDATION_FAILED', 'PAYMENT_REQUIRED', 'NOT_FOUND', 'ORGANIZATION_NOT_READY', 'ORGANIZATION_SUSPENDED'],
+    description: 'Free of charge while the 15-day trial runs. After it, a paid plan answers 402, because online payment is not built yet. A plan that is too small for the open stores and people answers 409.',
+    errors: ['VALIDATION_FAILED', 'PAYMENT_REQUIRED', 'PLAN_TOO_SMALL', 'NOT_FOUND', 'ORGANIZATION_NOT_READY', 'ORGANIZATION_SUSPENDED'],
   })
   change(@CurrentUser() user: CurrentUserInfo, @Param('id') id: string, @Body() body: ChangePlanDto) {
     return this.billing.change(user.id, id, body);

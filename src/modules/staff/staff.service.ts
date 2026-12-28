@@ -12,6 +12,8 @@ import { Membership, Tenant } from '../organization/access/organization.schemas'
 import { PERMISSIONS, ROLE_CODES, roleOf, ROLES } from '../organization/access/permissions';
 import { User } from '../organization/account/organization-user.schema';
 import { ago, later, MINUTE, secondsUntil } from '../organization/auth/organization-auth.limits';
+import { OrganizationBillingService } from '../organization/billing/organization-billing.service';
+import type { PlanLimits } from '../organization/billing/plans';
 import { saveStep } from '../organization/onboarding/setup-progress';
 import type { RolesView, StaffAccessDto, StaffInviteDto, StaffView } from './staff.dto';
 import { Invitation } from './staff.schemas';
@@ -20,6 +22,8 @@ export const INVITATION_LIFE = 7 * 24 * 60 * MINUTE;
 const RESEND_WAIT = MINUTE;
 /** Each one sends an email, so one shop must not send them without end. */
 const MAX_OPEN = 50;
+/** Every plan has these; the others need the feature `roles`. */
+const BASIC_ROLES = ['owner', 'manager', 'cashier'];
 
 interface Access {
   role: string;
@@ -36,18 +40,20 @@ export class StaffService {
     @InjectModel(User.name) private readonly users: Model<User>,
     @InjectModel(Tenant.name) private readonly tenants: Model<Tenant>,
     private readonly mail: MailService,
+    private readonly billing: OrganizationBillingService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  roles(): RolesView {
-    return { permissions: Object.entries(PERMISSIONS).map(([code, name]) => ({ code, name })), roles: ROLE_CODES.map((code) => ({ code, ...ROLES[code] })) };
+  async roles({ tenant }: CurrentBusinessInfo): Promise<RolesView> {
+    const plan = await this.billing.limits(tenant._id);
+    return { permissions: Object.entries(PERMISSIONS).map(([code, name]) => ({ code, name })), roles: ROLE_CODES.map((code) => ({ code, ...ROLES[code], included: hasRole(plan, code) })) };
   }
 
   async list(business: CurrentBusinessInfo, userId: string): Promise<StaffView> {
     const { tenant, db } = business;
-    const [members, invitations, branches] = await Promise.all([
+    const [members, invitations, branches, plan] = await Promise.all([
       this.memberships.find({ tenantId: tenant._id }).sort({ createdAt: 1, _id: 1 }).lean(), this.invitations.find({ tenantId: tenant._id }).sort({ createdAt: 1, _id: 1 }).lean(),
-      db.model(Branch).find({ active: { $ne: false } }).sort({ createdAt: 1, _id: 1 }).lean(),
+      db.model(Branch).find({ active: { $ne: false } }).sort({ createdAt: 1, _id: 1 }).lean(), this.billing.limits(tenant._id),
     ]);
     const users = await this.users.find({ _id: { $in: members.map((member) => member.userId) } }).lean();
     const access = ({ role, branchIds }: Access) => ({ role, roleName: roleOf(role).name, branchIds: branchIds ?? null });
@@ -61,9 +67,10 @@ export class StaffService {
         id: invitation._id, email: invitation.email, ...access(invitation), invitedBy: invitation.invitedByName, expiresAt: invitation.expiresAt.toISOString(),
         expired: invitation.expiresAt.getTime() <= Date.now(), changeable: mayGive(business, invitation),
       })),
-      roles: ROLE_CODES.filter((code) => mayGive(business, { role: code, branchIds: business.branchIds })).map((code) => ({ code, name: ROLES[code].name, description: ROLES[code].description })),
+      roles: ROLE_CODES.filter((code) => hasRole(plan, code) && mayGive(business, { role: code, branchIds: business.branchIds })).map((code) => ({ code, name: ROLES[code].name, description: ROLES[code].description })),
       branches: branches.filter(({ _id }) => mayUseBranch(business, _id)).map(({ _id, name }) => ({ id: _id, name })),
       allBranches: business.branchIds === null,
+      places: { used: members.length + invitations.length, most: plan.maxPeople, planName: plan.name },
     };
   }
 
@@ -89,6 +96,7 @@ export class StaffService {
 
     try {
       await this.connection.transaction(async (session) => {
+        await this.billing.takePlaces(tenantId, invites.length, session);
         for (const { email, role, branchIds } of invites) {
           const token = randomToken();
           const expiresAt = later(INVITATION_LIFE);
@@ -126,7 +134,7 @@ export class StaffService {
 
   async change(business: CurrentBusinessInfo, userId: string, id: string, access: StaffAccessDto) {
     const member = await this.member(business, userId, id);
-    const errors = await this.accessProblems(business, access);
+    const errors = await this.accessProblems(business, access, member.role);
     if (errors.length) throw new AppError('VALIDATION_FAILED', { errors });
     const { modifiedCount } = await this.memberships.updateOne({ _id: id, role: member.role }, { $set: { role: access.role, branchIds: access.branchIds } });
     if (!modifiedCount) throw new AppError('CONFLICT');
@@ -155,10 +163,12 @@ export class StaffService {
     return invitation;
   }
 
-  private async accessProblems(business: CurrentBusinessInfo, { role, branchIds }: StaffAccessDto): Promise<FieldError[]> {
+  private async accessProblems(business: CurrentBusinessInfo, { role, branchIds }: StaffAccessDto, before = ''): Promise<FieldError[]> {
+    // A role given on a larger plan may stay.
+    const inPlan = role === before || hasRole(await this.billing.limits(business.tenant._id), role);
     const known = branchIds ? await business.db.model(Branch).countDocuments({ _id: { $in: branchIds }, active: { $ne: false } }) : 0;
     const storesAllowed = branchIds ? known === branchIds.length && branchIds.every((one) => mayUseBranch(business, one)) : business.branchIds === null;
-    return [...(mayGive(business, { role, branchIds: business.branchIds }) ? [] : [{ field: 'role', message: 'Select a role' }]), ...(storesAllowed ? [] : [{ field: 'branchIds', message: 'Select a store' }])];
+    return [...(mayGive(business, { role, branchIds: business.branchIds }) ? (inPlan ? [] : [{ field: 'role', message: 'Your plan does not have this role' }]) : [{ field: 'role', message: 'Select a role' }]), ...(storesAllowed ? [] : [{ field: 'branchIds', message: 'Select a store' }])];
   }
 
   private send(tenant: Tenant, { email, role, invitedByName, expiresAt }: Pick<Invitation, 'email' | 'role' | 'invitedByName' | 'expiresAt'>, token: string, session: ClientSession) {
@@ -167,6 +177,8 @@ export class StaffService {
     }, { session, giveUpAt: expiresAt });
   }
 }
+
+const hasRole = ({ features }: PlanLimits, role: string) => BASIC_ROLES.includes(role) || features.includes('roles');
 
 /** Nobody can give, change or take away more than they have themselves. The owner is never changed. */
 function mayGive(business: CurrentBusinessInfo, { role, branchIds = null }: Access) {

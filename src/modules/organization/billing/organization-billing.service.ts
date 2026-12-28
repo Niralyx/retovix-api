@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Model } from 'mongoose';
 import { AppError } from '../../../common/errors/app-error';
+import { Invitation } from '../../staff/staff.schemas';
 import { OrganizationAccessService } from '../access/organization-access.service';
-import type { Tenant } from '../access/organization.schemas';
+import { Membership, type Tenant } from '../access/organization.schemas';
 import type { ChangePlanDto, PlanView, SubscriptionView } from './organization-billing.dto';
 import { Subscription } from './organization-subscription.schema';
-import { type BillingCycle, CURRENCY, type Plan, PLANS, priceOf, TRIAL_DAYS } from './plans';
+import { type BillingCycle, CURRENCY, fits, type Plan, planOf, PLANS, priceOf, TRIAL_DAYS } from './plans';
 
 const DAY = 86_400_000;
 const LONGEST_TRIAL_DAYS = 366;
@@ -16,6 +17,8 @@ const LONGEST_TRIAL_DAYS = 366;
 export class OrganizationBillingService {
   constructor(
     @InjectModel(Subscription.name) private readonly subscriptions: Model<Subscription>,
+    @InjectModel(Membership.name) private readonly memberships: Model<Membership>,
+    @InjectModel(Invitation.name) private readonly invitations: Model<Invitation>,
     private readonly access: OrganizationAccessService,
   ) {}
 
@@ -41,10 +44,40 @@ export class OrganizationBillingService {
     if (current.status === 'active' && current.plan !== 'free') throw new AppError('PLAN_IS_PAID');
     const state = stateFor(plan, current.trialEndsAt);
     if (state.status === 'trialing' && state.trialEndsAt < new Date()) throw new AppError('PAYMENT_REQUIRED');
+    // Nobody and nothing is taken away by itself: the owner decides which stores and people go.
+    const { maxStores, maxPeople } = planOf(plan);
+    if (plan !== current.plan && !(fits(tenant.branchesCount, maxStores) && fits(await this.people(tenantId), maxPeople))) throw new AppError('PLAN_TOO_SMALL');
     const changed = await this.subscriptions
       .findOneAndUpdate({ tenantId }, { $set: { plan, billing, ...state } }, { returnDocument: 'after' })
       .orFail();
     return toView(changed, tenant);
+  }
+
+  /** What the plan of a business gives. */
+  async limits(tenantId: string) {
+    return planOf((await this.subscriptions.findOne({ tenantId }).orFail().lean()).plan);
+  }
+
+  /** Members and open invitations: an invited person has a place already. */
+  async people(tenantId: string, session: ClientSession | null = null) {
+    const [members, invited] = [await this.memberships.countDocuments({ tenantId }).session(session), await this.invitations.countDocuments({ tenantId }).session(session)];
+    return members + invited;
+  }
+
+  /** Before `count` people are invited. Changes the subscription, so that two at the same moment wait for each other. */
+  async takePlaces(tenantId: string, count: number, session: ClientSession) {
+    const { maxPeople } = await this.locked(tenantId, session);
+    if (!fits(await this.people(tenantId, session) + count, maxPeople)) throw new AppError('PLAN_PEOPLE_FULL');
+  }
+
+  /** Before an invited person joins: the plan may have become smaller since the invitation. */
+  async takeMemberPlace(tenantId: string, session: ClientSession) {
+    const { maxPeople } = await this.locked(tenantId, session);
+    if (!fits(await this.memberships.countDocuments({ tenantId }).session(session) + 1, maxPeople)) throw new AppError('PLAN_PEOPLE_FULL');
+  }
+
+  private async locked(tenantId: string, session: ClientSession) {
+    return planOf((await this.subscriptions.findOneAndUpdate({ tenantId }, { $set: { updatedAt: new Date() } }, { session }).orFail().lean()).plan);
   }
 
   /** By our team, in its transaction. Answers with what was changed, in words. */
@@ -62,8 +95,8 @@ export class OrganizationBillingService {
   async storePrice(tenantId: string, stores: number) {
     const subscription = await this.subscriptions.findOne({ tenantId }).orFail().lean();
     const view = (count: number) => toView(subscription, { branchesCount: count });
-    const { planName, billing, status, trialEndsAt, currency, perPeriodMinor } = view(stores);
-    return { planName, billing, status, trialEndsAt, currency, nowMinor: perPeriodMinor, oneMoreMinor: view(stores + 1).perPeriodMinor, oneLessMinor: view(Math.max(0, stores - 1)).perPeriodMinor };
+    const { planName, billing, status, trialEndsAt, currency, perPeriodMinor, maxStores } = view(stores);
+    return { planName, billing, status, trialEndsAt, currency, maxStores, nowMinor: perPeriodMinor, oneMoreMinor: view(stores + 1).perPeriodMinor, oneLessMinor: view(Math.max(0, stores - 1)).perPeriodMinor };
   }
 
   /** For lists. */
@@ -107,9 +140,10 @@ function stateFor(plan: Plan, trialEndsAt: Date | null) {
 function toView({ tenantId, plan, billing, status, trialEndsAt }: Subscription, { branchesCount }: Pick<Tenant, 'branchesCount'>): SubscriptionView {
   const left = status === 'trialing' && trialEndsAt ? Math.max(0, Math.ceil((trialEndsAt.getTime() - Date.now()) / DAY)) : 0;
   const { name, perMonthMinor, perPeriodMinor } = priceOf(plan, billing, branchesCount);
+  const { maxStores, maxPeople, features } = planOf(plan);
   return {
     tenantId, plan, planName: name, billing, status: status === 'trialing' && !left ? 'trial_ended' : status,
     trialEndsAt: status === 'trialing' ? trialEndsAt : null, trialDaysLeft: left,
-    locations: branchesCount, currency: CURRENCY, perMonthMinor, perPeriodMinor,
+    locations: branchesCount, currency: CURRENCY, perMonthMinor, perPeriodMinor, maxStores, maxPeople, features,
   };
 }

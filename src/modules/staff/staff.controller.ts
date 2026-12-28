@@ -23,12 +23,12 @@ export class StaffController {
 
   @Get('roles')
   @Endpoint({ summary: 'Roles and what each may do', message: 'Roles loaded.', data: RolesView, business })
-  roles() {
-    return this.staff.roles();
+  roles(@CurrentBusiness() current: CurrentBusinessInfo) {
+    return this.staff.roles(current);
   }
 
   @Post('staff/invitations')
-  @Endpoint({ summary: 'Invite staff', status: 201, message: 'Invitations sent.', data: StaffView, business, strict: true, errors: ['VALIDATION_FAILED', 'TOO_MANY_INVITATIONS', 'CONFLICT'], description: 'Emails each person a link that works once, for 7 days. Invites all or nobody. Also finishes step 8 of the shop setup.' })
+  @Endpoint({ summary: 'Invite staff', status: 201, message: 'Invitations sent.', data: StaffView, business, strict: true, errors: ['VALIDATION_FAILED', 'TOO_MANY_INVITATIONS', 'PLAN_PEOPLE_FULL', 'CONFLICT'], description: 'Emails each person a link that works once, for 7 days. Invites all or nobody. Also finishes step 8 of the shop setup.' })
   invite(@CurrentBusiness() current: CurrentBusinessInfo, @CurrentUser() user: CurrentUserInfo, @Body() { invites }: StaffInvitesDto) {
     return this.staff.invite(current, user.id, invites);
   }

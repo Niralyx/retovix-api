@@ -13,6 +13,7 @@ import { toUserView } from '../organization/account/organization-account.service
 import { User } from '../organization/account/organization-user.schema';
 import { OrganizationLoginService } from '../organization/auth/organization-login.service';
 import { assertStrongPassword, hashPassword } from '../organization/auth/organization-password';
+import { OrganizationBillingService } from '../organization/billing/organization-billing.service';
 import { OrganizationSessionService } from '../organization/auth/organization-session.service';
 import type { AcceptInvitationDto, InvitationView } from './staff.dto';
 import { Invitation } from './staff.schemas';
@@ -29,6 +30,7 @@ export class InvitationsService {
     private readonly databases: TenantDatabases,
     private readonly login: OrganizationLoginService,
     private readonly sessions: OrganizationSessionService,
+    private readonly billing: OrganizationBillingService,
   ) {}
 
   async view(token: string): Promise<InvitationView> {
@@ -54,6 +56,7 @@ export class InvitationsService {
       await this.connection.transaction(async (session) => {
         const { deletedCount } = await this.invitations.deleteOne({ _id, tokenHash }, { session });
         if (!deletedCount) throw new AppError('LINK_INVALID');
+        await this.billing.takeMemberPlace(tenantId, session);
         if (created) await this.users.create([created], { session });
         const first = !(await this.memberships.exists({ userId: user._id }).session(session));
         await this.memberships.create([{ userId: user._id, tenantId, role, branchIds, isDefault: first }], { session });

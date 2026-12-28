@@ -57,12 +57,18 @@ class RoleChoiceView {
   @ApiProperty() name: string;
   @ApiProperty() description: string;
 }
+class PlacesView {
+  @ApiProperty({ example: 3, description: 'People and open invitations' }) used: number;
+  @ApiProperty({ type: Number, nullable: true, example: 25, description: 'Null: no limit' }) most: number | null;
+  @ApiProperty({ example: 'Professional' }) planName: string;
+}
 export class StaffView {
   @ApiProperty({ type: [StaffMemberView] }) members: StaffMemberView[];
   @ApiProperty({ type: [StaffInvitationView] }) invitations: StaffInvitationView[];
   @ApiProperty({ type: [RoleChoiceView], description: 'The ones you may give' }) roles: RoleChoiceView[];
   @ApiProperty({ type: [StoreView], description: 'The ones you may give' }) branches: StoreView[];
   @ApiProperty({ description: 'You may give access to all stores' }) allBranches: boolean;
+  @ApiProperty({ type: PlacesView, description: 'How many people the plan allows' }) places: PlacesView;
 }
 
 class PermissionView {
@@ -70,6 +76,7 @@ class PermissionView {
   @ApiProperty() name: string;
 }
 class RoleView extends RoleChoiceView {
+  @ApiProperty({ description: 'The plan of the business has this role' }) included: boolean;
   @ApiProperty({ enum: Object.keys(PERMISSIONS), isArray: true }) permissions: string[];
 }
 export class RolesView {

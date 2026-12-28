@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import type { ClientSession, Model } from 'mongoose';
 import { AppError, type FieldError } from '../../common/errors/app-error';
 import { newId } from '../../common/utils/uuid';
 import { Branch, Settings } from '../../database/tenant.schemas';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { Tenant } from '../organization/access/organization.schemas';
 import { OrganizationBillingService } from '../organization/billing/organization-billing.service';
+import { fits } from '../organization/billing/plans';
 import { firstBranch } from '../organization/onboarding/setup-progress';
 import { otherSeries } from '../registers/number-series';
 import { Register, RegisterSession } from '../registers/registers.schemas';
@@ -43,9 +44,11 @@ export class StoresService {
   async create(business: Business, { priceMinor, ...input }: NewStoreDto) {
     const { db } = business;
     await this.check(business, '', input, null);
-    await this.acceptPrice(business, priceMinor);
     const { businessType, modules } = await firstBranch(db);
-    await db.model(Branch).create([{ _id: newId(), businessType, modules, ...this.record(business, input) }]).catch(orCodeTaken);
+    await db.transaction(async (session) => {
+      await this.acceptPrice(business, priceMinor, session);
+      await db.model(Branch).create([{ _id: newId(), businessType, modules, ...this.record(business, input) }], { session });
+    }).catch(orCodeTaken);
     return this.list(business);
   }
 
@@ -66,8 +69,10 @@ export class StoresService {
     if (!branch) throw new AppError('NOT_FOUND');
     if ((branch.active !== false) === active) return this.list(business);
     if (active) {
-      await this.acceptPrice(business, priceMinor ?? 0);
-      await db.model(Branch).updateOne({ _id: id }, { $set: { active } });
+      await db.transaction(async (session) => {
+        await this.acceptPrice(business, priceMinor ?? 0, session);
+        await db.model(Branch).updateOne({ _id: id }, { $set: { active } }, { session });
+      });
     } else {
       await db.transaction(async (session) => {
         // Changes the other stores and the registers, so closing another store or opening a register at the same moment waits for this.
@@ -83,10 +88,14 @@ export class StoresService {
     return this.list(business);
   }
 
-  /** One store more. The trial must not have ended, and the price must be the one that was shown. */
-  private async acceptPrice({ tenant, db }: Business, priceMinor: number) {
-    const { status, oneMoreMinor } = await this.billing.storePrice(tenant._id, await db.model(Branch).countDocuments(OPEN));
+  /** One store more. The trial must not have ended, the plan must have room, and the price must be the one that was shown. */
+  private async acceptPrice({ tenant, db }: Business, priceMinor: number, session: ClientSession) {
+    // Changes the settings, so that two stores opened at the same moment wait for each other.
+    await db.model(Settings).updateOne({ _id: tenant._id }, { $set: { updatedAt: new Date() } }, { session });
+    const open = await db.model(Branch).countDocuments(OPEN).session(session);
+    const { status, oneMoreMinor, maxStores } = await this.billing.storePrice(tenant._id, open);
     if (status === 'trial_ended') throw new AppError('PAYMENT_REQUIRED');
+    if (!fits(open + 1, maxStores)) throw new AppError('PLAN_STORES_FULL');
     if (oneMoreMinor !== priceMinor) throw new AppError('PLAN_PRICE_CHANGED');
   }
 

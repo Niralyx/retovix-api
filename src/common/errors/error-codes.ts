@@ -73,6 +73,10 @@ export const ERRORS = {
   // Plan and billing
   PLAN_IS_PAID: { status: 409, message: 'This plan is paid. Contact us to change it.' },
   PLAN_PRICE_CHANGED: { status: 409, message: 'The price of your plan was changed in the meantime. Check the new price.' },
+  PLAN_FEATURE_MISSING: { status: 403, message: 'Your plan does not have this. The owner can change the plan under Settings.' },
+  PLAN_STORES_FULL: { status: 409, message: 'Your plan has no room for another open store. Change to a larger plan first.' },
+  PLAN_PEOPLE_FULL: { status: 409, message: 'All places for people in this plan are taken. Remove a person or an invitation, or change to a larger plan.' },
+  PLAN_TOO_SMALL: { status: 409, message: 'This plan is too small for your open stores and people. Close stores, or remove people and invitations, first.' },
   PAYMENT_REQUIRED: { status: 402, message: 'The free trial has ended. Contact us to continue with a paid plan.' },
 } as const;
 

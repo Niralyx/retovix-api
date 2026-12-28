@@ -24,7 +24,7 @@ export class ImportsController {
   @UseInterceptors(FileInterceptor('data', { limits }))
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', required: ['module', 'data'], properties: { module: { type: 'string', example: 'items' }, data: { type: 'string', format: 'binary', description: 'JSON file: `{"keys": ["RICE-1"], "names": {"category": ["Snacks"]}}`' } } } })
-  @Endpoint({ summary: 'What exists already', message: 'Rows checked.', data: ImportCheckView, business: manage, errors: ['VALIDATION_FAILED', 'TOO_LARGE'], description: 'For the preview of an import. Saves nothing.' })
+  @Endpoint({ summary: 'What exists already', message: 'Rows checked.', data: ImportCheckView, business: manage, plan: 'imports', errors: ['VALIDATION_FAILED', 'TOO_LARGE'], description: 'For the preview of an import. Saves nothing.' })
   check(@CurrentBusiness() current: CurrentBusinessInfo, @Body() body: { module?: string } | undefined, @UploadedFile() file: UploadedJson | undefined) {
     const { keys, names } = readCheck(file);
     return this.imports.check(current, String(body?.module), keys, names);
@@ -37,7 +37,7 @@ export class ImportsController {
   @ApiHeader({ name: 'Idempotency-Key', required: true, example: 'c0a8012e-5f3b-4b7a-9d53-0f0f6c1b2a34', description: 'A new UUID per import. Sending the same one again answers with the same import.' })
   @ApiBody({ schema: { type: 'object', required: ['details', 'records'], properties: { details: { type: 'string', description: 'JSON text of ImportDetailsDto', allOf: [{ $ref: getSchemaPath(ImportDetailsDto) }] }, records: { type: 'string', format: 'binary', description: 'JSON file: `[{"row": 2, "values": {"name": "Rice"}}]`' } } } })
   @Endpoint({
-    summary: 'Start an import', status: 202, message: 'The import has started.', data: ImportView, business: manage, errors: ['VALIDATION_FAILED', 'IDEMPOTENCY_KEY_REQUIRED', 'TOO_LARGE'],
+    summary: 'Start an import', status: 202, message: 'The import has started.', data: ImportView, business: manage, plan: 'imports', errors: ['VALIDATION_FAILED', 'IDEMPOTENCY_KEY_REQUIRED', 'TOO_LARGE'],
     description: `At most ${MAX_IMPORT_ROWS} rows. A background job checks every row again and saves it. Ask for the import every second until its status is \`done\` or \`failed\`.`,
   })
   async start(
