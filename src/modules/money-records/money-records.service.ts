@@ -11,6 +11,7 @@ import { Branch, Settings, Staff } from '../../database/tenant.schemas';
 import { Books, MoneyAccount } from '../accounts/accounts.schemas';
 import { inBranches, mayUseBranch, requireBranch } from '../organization/access/branch-access';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
+import { moveCash } from '../registers/drawer';
 import { expectedCash } from '../registers/register-sessions.service';
 import { RegisterSession } from '../registers/registers.schemas';
 import { today } from '../stock/stock-items.service';
@@ -234,10 +235,6 @@ export class MoneyRecordsService {
   private async nameOf(db: TenantDatabase, userId: string) {
     return (await db.model(Staff).findOne({ userId }).lean())?.name ?? '';
   }
-}
-
-async function moveCash(db: TenantDatabase, sessionId: string, move: { key: string; type: 'in' | 'out'; amountMinor: number; reason: string; byName: string }, session: ClientSession) {
-  await db.model(RegisterSession).updateOne({ _id: sessionId, status: 'open' }, { $push: { moves: { ...move, at: new Date() } } }, { session });
 }
 
 /** After its closing the drawer was counted, so it does not change any more. */

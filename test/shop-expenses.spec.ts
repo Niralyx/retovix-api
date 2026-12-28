@@ -114,12 +114,12 @@ it('checks what is entered, and accounts respect the expenses', async () => {
   await call('post', '/expenses', {}).expect(400);
 
   await saved({ date: dayBefore(today, 4) });
-  expect(wrong((await call('put', '/accounts/start-date', { startDate: dayBefore(today, 3) }).expect(400)).body).startDate).toMatch(/expenses or income before/);
+  expect(wrong((await call('put', '/accounts/start-date', { startDate: dayBefore(today, 3) }).expect(400)).body).startDate).toMatch(/expenses, income or transfers before/);
   await call('post', '/accounts', { name: 'Savings', kind: 'bank', last4: '', openingBalance: 100, openedOn: dayBefore(today, 8) }).expect(201);
   const savings = ((await call('get', '/expenses/options').expect(200)).body.data as MoneyRecordOptionsView).accounts.find(({ name }) => name === 'Savings')?.id ?? '';
   await saved({ accountId: savings, date: dayBefore(today, 2) });
   expect((await call('delete', `/accounts/${savings}`).expect(409)).body.code).toBe('ACCOUNT_IN_USE');
-  expect(wrong((await call('put', `/accounts/${savings}`, { name: 'Savings', last4: '', openingBalance: 100, openedOn: today }).expect(400)).body)).toEqual({ openedOn: 'Expenses or income used this account before this day' });
+  expect(wrong((await call('put', `/accounts/${savings}`, { name: 'Savings', last4: '', openingBalance: 100, openedOn: today }).expect(400)).body)).toEqual({ openedOn: 'Expenses, income or transfers used this account before this day' });
   await call('patch', `/accounts/${savings}/status`, { active: false }).expect(200);
   expect(wrong((await add({ accountId: savings }).expect(400)).body)).toEqual({ accountId: 'Choose an account' });
   expect(options.accounts.map(({ id }) => id)).toContain(account('Cash'));

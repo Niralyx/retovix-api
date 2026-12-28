@@ -6,6 +6,7 @@ import { MoneyAccount } from '../accounts/accounts.schemas';
 import { Customer } from '../customers/customers.schemas';
 import { Brand, Category, Manufacturer, Product, ProductVariant } from '../items/items.schemas';
 import { MoneyCategory, MoneyRecord, type RecordType } from '../money-records/money-records.schemas';
+import { MoneyTransfer } from '../money-transfers/money-transfers.schemas';
 import { RegisterSession } from '../registers/registers.schemas';
 import { Payment, Sale, type SaleCustomer, type SaleLine, SaleReturn } from '../sales/sales.schemas';
 import { StockAdjustment, StockBalance, StockMovement } from '../stock/stock.schemas';
@@ -131,6 +132,11 @@ export const EXPORT_LISTS: ExportList[] = [
   recordList('expense', 'Expenses', 'Paid from'),
   categoryList('income', 'Income categories'),
   recordList('income', 'Income', 'Received in'),
+  list('transfers', 'Money transfers', MoneyTransfer, ['Number', 'Date', 'From', 'To', 'Amount', 'Register', 'Description', 'Added by', 'Reversed', 'Reason'], async (all, { db, money, time }) => {
+    const accounts = await lookup(db, MoneyAccount, all.flatMap(({ fromId, toId }) => [fromId ?? undefined, toId ?? undefined]));
+    const nameOf = (id: string | null) => (id ? accounts.get(id)?.name ?? '' : 'Owner');
+    return all.map((one) => [one.number, one.date, nameOf(one.fromId), nameOf(one.toId), money(one.amountMinor), one.registerName, one.note, one.createdByName, time(one.reversed?.at ?? null), one.reversed?.reason ?? '']);
+  }),
   list('accounts', 'Accounts', MoneyAccount, ['Name', 'Kind', 'Last 4 digits', 'Start date', 'Start balance', 'In use'], (all, { money }) =>
     all.map(({ name, kind, last4, openedOn, openingMinor, active }) => [name, kind, last4, openedOn, money(openingMinor), yes(active)])),
 ];

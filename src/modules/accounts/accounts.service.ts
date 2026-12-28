@@ -3,8 +3,10 @@ import type { ClientSession } from 'mongoose';
 import { AppError, type FieldError } from '../../common/errors/app-error';
 import { currencyDigits, fitsCurrency, fromMinor, toMinor } from '../../common/utils/money';
 import { newId } from '../../common/utils/uuid';
+import type { TenantDatabase } from '../../database/tenant-databases.service';
 import { Settings } from '../../database/tenant.schemas';
 import { MoneyRecord } from '../money-records/money-records.schemas';
+import { MoneyTransfer } from '../money-transfers/money-transfers.schemas';
 import type { CurrentBusinessInfo } from '../organization/access/business.guard';
 import { today } from '../stock/stock-items.service';
 import type { AccountDto, AccountsView, NewAccountDto, SalesRouteDto, StartAccountsDto } from './accounts.dto';
@@ -13,7 +15,7 @@ import { readBook } from './book';
 
 const METHODS = ['cash', 'upi', 'card'] as const;
 const uses = ({ cash, upi, card }: SalesRoute, id: string) => [cash, upi, card].includes(id);
-interface Change { books: Books; accounts: MoneyAccount[]; session: ClientSession; now: string; digits: number; /** The first expense or income of each account. */ firstUsed: Map<string, string> }
+interface Change { books: Books; accounts: MoneyAccount[]; session: ClientSession; now: string; digits: number; /** The first expense, income or transfer of each account. */ firstUsed: Map<string, string> }
 
 /** Where the money of the business is, and which account the money of bills goes to. */
 @Injectable()
@@ -23,14 +25,14 @@ export class AccountsService {
     const { digits, timezone, now } = await this.settings(business);
     let books: Books | null = null;
     let accounts: MoneyAccount[] = [];
-    let inRecords: string[] = [];
+    let firstUsed = new Map<string, string>();
     const sums = new Map<string, { inMinor: number; outMinor: number }>();
     await db.transaction(async (session) => {
       sums.clear();
       books = await db.model(Books).findById(tenant._id, null, { session }).lean();
       if (!books) return;
       accounts = (await db.model(MoneyAccount).find({}, null, { session }).sort({ createdAt: 1, _id: 1 }).lean()).sort((a, b) => ACCOUNT_KINDS.indexOf(a.kind) - ACCOUNT_KINDS.indexOf(b.kind));
-      inRecords = await db.model(MoneyRecord).distinct('accountId').session(session);
+      firstUsed = await firstUses(db, session);
       for (const { source, lines } of await readBook(db, books, accounts, timezone, session)) {
         for (const { account, amountMinor } of lines) {
           if (typeof account === 'string' || source === 'opening') continue;
@@ -48,7 +50,7 @@ export class AccountsService {
       today: now, startDate: found.startDate, sales: found.routes.at(-1) ?? null, total: money(accounts.reduce((sum, one) => sum + balance(one), 0)),
       accounts: accounts.map((one) => ({
         id: one._id, name: one.name, kind: one.kind, last4: one.last4, openedOn: one.openedOn, active: one.active, openingBalance: money(one.openingMinor),
-        moneyIn: money(sums.get(one._id)?.inMinor ?? 0), moneyOut: money(sums.get(one._id)?.outMinor ?? 0), balance: money(balance(one)), used: inRecords.includes(one._id) || found.routes.some((route) => uses(route, one._id)),
+        moneyIn: money(sums.get(one._id)?.inMinor ?? 0), moneyOut: money(sums.get(one._id)?.outMinor ?? 0), balance: money(balance(one)), used: firstUsed.has(one._id) || found.routes.some((route) => uses(route, one._id)),
       })),
     };
   }
@@ -120,7 +122,7 @@ export class AccountsService {
       if (later.some(({ from }) => from <= startDate)) throw wrong('Bills went to other accounts before this day. Choose an earlier one');
       const early = accounts.find(({ openedOn }) => openedOn !== books.startDate && openedOn < startDate);
       if (early) throw wrong(`${early.name} began before this day. Choose an earlier one`);
-      if ([...firstUsed.values()].some((day) => day < startDate)) throw wrong('There are expenses or income before this day. Choose an earlier one');
+      if ([...firstUsed.values()].some((day) => day < startDate)) throw wrong('There are expenses, income or transfers before this day. Choose an earlier one');
       await db.model(MoneyAccount).updateMany({ openedOn: books.startDate }, { $set: { openedOn: startDate } }, { session });
       await db.model(Books).updateOne({ _id: tenant._id }, { $set: { startDate, routes: [{ ...first, from: startDate }, ...later] } }, { session });
     });
@@ -153,8 +155,7 @@ export class AccountsService {
       const books = await db.model(Books).findOneAndUpdate({ _id: tenant._id }, { $set: { updatedAt: new Date() } }, { session, returnDocument: 'after' }).lean();
       if (!books) throw new AppError('ACCOUNTS_NOT_STARTED');
       const accounts = await db.model(MoneyAccount).find({}, null, { session }).lean();
-      const first = await db.model(MoneyRecord).aggregate<{ _id: string; day: string }>([{ $group: { _id: '$accountId', day: { $min: '$date' } } }]).session(session);
-      await work({ books, accounts, session, now, digits, firstUsed: new Map(first.map(({ _id, day }) => [_id, day])) });
+      await work({ books, accounts, session, now, digits, firstUsed: await firstUses(db, session) });
     });
   }
 
@@ -167,6 +168,17 @@ export class AccountsService {
 }
 
 const isTaken = (error: unknown) => (error as { code?: unknown }).code === 11000;
+
+/** The day of the first expense, income or transfer of each account. */
+async function firstUses(db: TenantDatabase, session: ClientSession) {
+  const days = new Map<string, string>();
+  const note = (uses: { _id: string | null; day: string }[]) => { for (const { _id, day } of uses) if (_id && day < (days.get(_id) ?? '9999')) days.set(_id, day); };
+  const firstBy = (field: string) => [{ $group: { _id: `$${field}`, day: { $min: '$date' as const } } }];
+  note(await db.model(MoneyRecord).aggregate<{ _id: string; day: string }>(firstBy('accountId')).session(session));
+  note(await db.model(MoneyTransfer).aggregate<{ _id: string | null; day: string }>(firstBy('fromId')).session(session));
+  note(await db.model(MoneyTransfer).aggregate<{ _id: string | null; day: string }>(firstBy('toId')).session(session));
+  return days;
+}
 
 function find({ accounts }: Change, id: string) {
   const account = accounts.find(({ _id }) => _id === id);
@@ -184,6 +196,6 @@ function check({ books, accounts, now, digits, firstUsed }: Change, { name, open
   if (openedOn < books.startDate) errors.push({ field: 'openedOn', message: 'This is before the start date of your accounts' });
   const first = old && books.routes.find((route) => uses(route, old._id));
   if (first && openedOn > first.from) errors.push({ field: 'openedOn', message: 'Bills went to this account before this day' });
-  if (old && openedOn > (firstUsed.get(old._id) ?? openedOn)) errors.push({ field: 'openedOn', message: 'Expenses or income used this account before this day' });
+  if (old && openedOn > (firstUsed.get(old._id) ?? openedOn)) errors.push({ field: 'openedOn', message: 'Expenses, income or transfers used this account before this day' });
   if (errors.length) throw new AppError('VALIDATION_FAILED', { errors });
 }
